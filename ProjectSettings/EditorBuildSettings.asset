@@ -14,5 +14,11 @@ EditorBuildSettings:
   - enabled: 1
     path: "Assets/Scenes/\u60E0\u5C71\u6CE5\u4EBA\u94FA\u4E8C\u697C.unity"
     guid: dbeeb0f7130edc34b93f32cacab4d200
+  - enabled: 1
+    path: "Assets/Scenes/\u60E0\u5C71\u6CE5\u4EBA\u94FA\u540E\u53F0\u4F5C\u574A.unity"
+    guid: 0056c0da756db8e4f870e69ac05111f5
+  - enabled: 1
+    path: "Assets/Scenes/\u60E0\u5C71\u53E4\u9547\u7960\u5802\u524D\u8857.unity"
+    guid: 22bd9606966744a43b993b27d3a4262b
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}

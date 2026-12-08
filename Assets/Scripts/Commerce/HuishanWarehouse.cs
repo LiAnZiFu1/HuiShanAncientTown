@@ -33,8 +33,6 @@ internal sealed class HuishanWarehouse
 
     private static readonly string[] KindNames = { "大阿福", "蚕猫", "手捏戏文", "金彩阿福" };
     private static readonly string[] QualityNames = { "普通", "精良", "珍品" };
-    private static readonly int[] KindPriceBonus = { 0, 2, 4, 18 };
-    private static readonly int[] QualityPriceBonus = { 0, 3, 6 };
 
     // 同种同品质叠放。用连续的枚举值定位仓格，存档里只写实际有货的格子。
     private readonly int[,] counts = new int[KindCount, QualityCount];
@@ -48,11 +46,6 @@ internal sealed class HuishanWarehouse
     {
         return (uint)kind < KindCount && (uint)quality < QualityCount
             && (kind != FigurineKind.GoldenAfu || quality == FigurineQuality.Treasured);
-    }
-
-    public static int Price(FigurineKind kind, FigurineQuality quality, int basicPrice)
-    {
-        return basicPrice + KindPriceBonus[(int)kind] + QualityPriceBonus[(int)quality];
     }
 
     public int Count(FigurineKind kind, FigurineQuality quality) => counts[(int)kind, (int)quality];

@@ -1,0 +1,102 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 65f02e5ce7452f845bfa97fab134f52f, type: 3}
+  m_Name: "\u6CE5\u4EBA\u94FA\u7ECF\u8425\u914D\u7F6E"
+  m_EditorClassIdentifier: Assembly-CSharp::HuishanGameConfig
+  skillTiers:
+  - experience: 0
+    moveSpeed: 0
+    salesBonus: 0
+    craftSpeed: 0
+    fineBonus: 0
+    rareBonus: 0
+  - experience: 15
+    moveSpeed: 0.07
+    salesBonus: 0.1
+    craftSpeed: 0.1
+    fineBonus: 0.035
+    rareBonus: 0.025
+  - experience: 40
+    moveSpeed: 0.14
+    salesBonus: 0.19
+    craftSpeed: 0.19
+    fineBonus: 0.055
+    rareBonus: 0.05
+  - experience: 75
+    moveSpeed: 0.21
+    salesBonus: 0.28
+    craftSpeed: 0.27
+    fineBonus: 0.075
+    rareBonus: 0.075
+  - experience: 125
+    moveSpeed: 0.3
+    salesBonus: 0.4
+    craftSpeed: 0.36
+    fineBonus: 0.095
+    rareBonus: 0.11
+  saleExperience: 5
+  distancePerStaminaXp: 5
+  craftExperienceByStep: {x: 2, y: 3, z: 3}
+  guideExperience: 2
+  guideSpeechShare: 0.35
+  baseSalePrice: 6
+  figurinePriceBonus: 00000000020000000400000012000000i
+  qualityPriceBonus: 000000000300000006000000i
+  craftStepSeconds: {x: 1.2, y: 1.2, z: 1.2}
+  fineChance: 0.24
+  rareChance: 0.06
+  apprenticeProfiles:
+  - id: tang-xiaoman
+    displayName: "\u5510\u5C0F\u6EE1"
+    hirePrice: 12
+    startingStamina: 1
+    startingCraft: 1
+    startingSpeech: 3
+    checkoutSpeed: 0.22
+  - id: xu-qiuhe
+    displayName: "\u8BB8\u79CB\u79BE"
+    hirePrice: 14
+    startingStamina: 1
+    startingCraft: 3
+    startingSpeech: 1
+    checkoutSpeed: 0.07
+  - id: shen-zhou
+    displayName: "\u6C88\u821F"
+    hirePrice: 16
+    startingStamina: 2
+    startingCraft: 2
+    startingSpeech: 2
+    checkoutSpeed: 0.17
+  - id: zhou-qiaoyun
+    displayName: "\u5468\u5DE7\u4E91"
+    hirePrice: 18
+    startingStamina: 1
+    startingCraft: 4
+    startingSpeech: 1
+    checkoutSpeed: 0.05
+  - id: gu-lansheng
+    displayName: "\u987E\u5170\u751F"
+    hirePrice: 19
+    startingStamina: 2
+    startingCraft: 1
+    startingSpeech: 3
+    checkoutSpeed: 0.3
+  - id: wu-atang
+    displayName: "\u5434\u963F\u68E0"
+    hirePrice: 22
+    startingStamina: 3
+    startingCraft: 3
+    startingSpeech: 2
+    checkoutSpeed: 0.18
+  refreshPrice: 3
+  candidateCount: 3
+  apprenticeLimit: 2

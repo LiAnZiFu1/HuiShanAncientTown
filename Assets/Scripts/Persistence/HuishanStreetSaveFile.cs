@@ -3,24 +3,46 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
+internal enum HuishanSavePhase
+{
+    Settlement,
+    Planning,
+    Resting
+}
+
 [Serializable]
 internal sealed class HuishanDaySaveData
 {
     public int version;
     public int day;
     public bool morning;
+    public int slot;
+    public HuishanSavePhase phase;
     public bool opened;
     public int sold;
     public int revenue;
+    public bool hasClosingSales;
+    public int closingSold;
+    public int closingRevenue;
     public int stock;
     public int cash;
     public List<HuishanFigurineStack> warehouse;
     public int specialProgress;
+    // 旧存档缺省为 None。进度只记录下一道工序，在工位上的计时不写进存档。
+    public HuishanCraftStep workshopStep;
+    public FigurineKind workshopKind;
+    public FigurineQuality workshopQuality;
+    // 旧版经验字段只用于迁移。
+    public int saleExperience;
+    public int craftExperience;
+    public HuishanCharacterSkills playerSkills;
+    public HuishanStaffState staff;
+    public HuishanStoryProgress story;
 }
 
 internal sealed class HuishanStreetSaveFile
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 5;
 
     private readonly string path;
 
@@ -106,15 +128,46 @@ internal sealed class HuishanStreetSaveFile
             data.specialProgress = 0;
         }
 
-        // 旧版只有日结档。新版在早上进货后，也能恢复到原来的开张选择。
-        if (data.version == 1 || data.version == 2)
+        // 旧日结对应新版夜晚结束。第三版的早间进货档对应新一天的上午选择。
+        if (data.version >= 1 && data.version <= 3)
         {
-            data.morning = false;
+            bool wasMorning = data.version == 3 && data.morning;
+            data.slot = wasMorning ? 0 : HuishanStreetDay.LastSlot;
+            data.phase = wasMorning ? HuishanSavePhase.Planning : HuishanSavePhase.Settlement;
+            data.version = 4;
+        }
+
+        if (data.version == 4)
+        {
+            // 制作经验迁入技艺，销售经验迁入口才。旧档里学徒首次获得配置中的初始等级。
+            data.playerSkills = new HuishanCharacterSkills
+            {
+                craftExperience = data.craftExperience,
+                speechExperience = data.saleExperience
+            };
+            if (data.staff?.hired != null)
+            {
+                foreach (HuishanApprenticeRecord apprentice in data.staff.hired)
+                {
+                    if (apprentice != null)
+                        apprentice.skills = null;
+                }
+            }
             data.version = CurrentVersion;
         }
 
         return data.version == CurrentVersion
-            && (!data.morning || (!data.opened && data.sold == 0 && data.revenue == 0))
+            && (uint)data.slot <= HuishanStreetDay.LastSlot && (uint)data.phase <= (uint)HuishanSavePhase.Resting
+            && (data.phase != HuishanSavePhase.Settlement || data.slot == HuishanStreetDay.LastSlot)
+            && (!data.hasClosingSales || (data.phase == HuishanSavePhase.Settlement
+                && data.closingSold >= 0 && data.closingSold <= data.sold
+                && data.closingRevenue >= 0 && data.closingRevenue <= data.revenue))
+            && (uint)data.workshopStep <= (uint)HuishanCraftStep.Store
+            && (data.workshopStep != HuishanCraftStep.Store || (uint)data.workshopQuality < HuishanWarehouse.QualityCount)
+            && (data.workshopStep == HuishanCraftStep.None || (uint)data.workshopKind < HuishanWarehouse.CraftKindCount)
+            && HuishanCharacterSkills.IsValid(data.playerSkills)
+            && HuishanBusiness.IsValidStaff(data.staff)
+            && HuishanStoryProgress.IsValid(data.story)
             && data.specialProgress >= 0
             && data.specialProgress < HuishanWarehouse.CraftsPerSpecial
             && HuishanWarehouse.IsValidSnapshot(data.warehouse, data.stock);
