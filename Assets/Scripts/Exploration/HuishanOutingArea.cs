@@ -22,7 +22,7 @@ public sealed class HuishanOutingArea : MonoBehaviour
     internal Vector3 CameraPosition => cameraAnchor.position;
     internal bool AtExit(Vector2 position) => westExit.OverlapPoint(position);
 
-    internal bool TryRead(Vector2 position, float radiusSquared, out string title, out string description)
+    internal Transform FindLandmark(Vector2 position, float radiusSquared, out string title, out string description)
     {
         foreach (Landmark landmark in landmarks)
         {
@@ -31,11 +31,11 @@ public sealed class HuishanOutingArea : MonoBehaviour
 
             title = landmark.title;
             description = landmark.description;
-            return true;
+            return landmark.sign;
         }
 
         title = null;
         description = null;
-        return false;
+        return null;
     }
 }

@@ -6,7 +6,7 @@ internal sealed class HuishanWorkshopProduction
 {
     private readonly HuishanBusiness business;
     private readonly Transform playerHands;
-    private readonly Action<string> notice;
+    private readonly Action<string> levelUp;
     private readonly Action<FigurineKind, FigurineQuality> store;
     private HuishanWorkshopRoom room;
     private HuishanWorkpiece piece;
@@ -25,11 +25,11 @@ internal sealed class HuishanWorkshopProduction
     private HuishanCharacterSkills OperatorSkills => helper == null ? business.PlayerSkills : helper.Skills;
 
     internal HuishanWorkshopProduction(HuishanBusiness business, Transform playerHands,
-        Action<string> notice, Action<FigurineKind, FigurineQuality> store)
+        Action<string> levelUp, Action<FigurineKind, FigurineQuality> store)
     {
         this.business = business;
         this.playerHands = playerHands;
-        this.notice = notice;
+        this.levelUp = levelUp;
         this.store = store;
     }
 
@@ -57,8 +57,6 @@ internal sealed class HuishanWorkshopProduction
             piece = room.CreateWorkpiece();
         ParkPiece();
         ShowNext();
-        notice(Next == HuishanCraftStep.None ? "到备泥台按 E 选泥人。做完后用 E 取件、搬运和加工。"
-            : $"继续制作{HuishanWarehouse.NameOf(Kind)}。");
     }
 
     internal void Leave()
@@ -138,7 +136,6 @@ internal sealed class HuishanWorkshopProduction
         {
             playerCarries = true;
             piece.PlaceAt(playerHands);
-            notice($"已拿起{piece.gameObject.name}。");
         }
         return false;
     }
@@ -156,22 +153,23 @@ internal sealed class HuishanWorkshopProduction
         StartStep();
     }
 
-    internal string Hint(Vector2 position, float radiusSquared)
+    internal string InteractionHint(Vector2 position, float radiusSquared, out Transform target)
     {
-        HuishanCraftStep near = room.StepInReach(position, radiusSquared);
-        if (Next == HuishanCraftStep.None)
-            return near == HuishanCraftStep.PrepareClay ? "E  选择泥人并备泥" : "下一步  ·  到备泥台选泥人";
+        target = null;
+        if (remaining > 0f || helperCarries)
+            return null;
 
-        string target = HuishanWorkshopRoom.StepName(Next);
-        if (remaining > 0f)
-            return helper == null ? $"{target}中" : $"{helper.Profile.displayName}  ·  {target}中";
-        if (helperCarries)
-            return $"{helper.Profile.displayName}正在搬运  ·  {target}";
+        // 提示与 Use 使用同一工位。没拿件时提示取件，拿件后只提示可以放下的下一道工位。
+        var required = Next == HuishanCraftStep.None ? HuishanCraftStep.PrepareClay : playerCarries ? Next : Source;
+        if (room.StepInReach(position, radiusSquared) != required)
+            return null;
+
+        target = room.FocusTarget(required);
+        if (Next == HuishanCraftStep.None)
+            return "选择泥人";
         if (playerCarries)
-            return near == Next ? $"E  放下并{target}" : $"搬运工件  ·  前往{target}";
-        if (near == Source)
-            return Next == HuishanCraftStep.PrepareClay ? "E  继续备泥" : "E  拿起工件";
-        return $"到{HuishanWorkshopRoom.StepName(Source)}台取工件  ·  下一步{target}";
+            return Next == HuishanCraftStep.Store ? "入库成品" : $"放下并{HuishanWorkshopRoom.StepName(Next)}";
+        return Next == HuishanCraftStep.PrepareClay ? "继续备泥" : "拿起工件";
     }
 
     private void StartStep()
@@ -180,7 +178,6 @@ internal sealed class HuishanWorkshopProduction
         duration = remaining = business.SkillSystem.StepSeconds(Next, OperatorSkills);
         if (helper != null)
             helper.ShowTask(HuishanWorkshopRoom.StepName(Next));
-        notice($"正在给{HuishanWarehouse.NameOf(Kind)}{HuishanWorkshopRoom.StepName(Next)}。");
         ShowNext();
     }
 
@@ -217,7 +214,6 @@ internal sealed class HuishanWorkshopProduction
         {
             helperCarries = true;
             piece.PlaceAt(helper.Hands);
-            notice($"{helper.Profile.displayName}接手工件，正送往{HuishanWorkshopRoom.StepName(Next)}台。");
             return;
         }
 
@@ -243,7 +239,6 @@ internal sealed class HuishanWorkshopProduction
 
     private void FinishStep()
     {
-        string completed = HuishanWorkshopRoom.StepName(Next);
         var operatorSkills = OperatorSkills;
         var skillSystem = business.SkillSystem;
         if (Next == HuishanCraftStep.Paint)
@@ -252,12 +247,12 @@ internal sealed class HuishanWorkshopProduction
         // 本次时长和品质先按开工者计算，完成后才发给这个人的技艺经验。
         bool leveled = skillSystem.RecordStep(operatorSkills, Next);
         string performer = helper == null ? "你的" : helper.Profile.displayName + "的";
-        string growth = leveled ? $" {performer}技艺升到 {skillSystem.Level(operatorSkills, HuishanSkill.Craft)} 级。" : string.Empty;
+        if (leveled)
+            levelUp($"{performer}技艺升到 {skillSystem.Level(operatorSkills, HuishanSkill.Craft)} 级");
         Next++;
         ResetCarriers();
         ParkPiece();
         ShowNext();
-        notice($"{completed}完成。{(Next == HuishanCraftStep.Store ? "拿起成品并送到入库台。" : "拿起工件，搬到下一道工位。")}{growth}");
     }
 
     private void Store()

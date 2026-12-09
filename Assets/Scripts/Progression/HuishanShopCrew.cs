@@ -3,6 +3,12 @@ using UnityEngine;
 
 public sealed class HuishanShopCrew : MonoBehaviour
 {
+    private sealed class SalesJob
+    {
+        internal Transform customer;
+        internal bool pitching;
+    }
+
     [SerializeField] private HuishanApprenticeActor actorPrefab;
     [SerializeField] private Transform[] cashierRoute;
     [SerializeField] private Transform guideStandby;
@@ -12,9 +18,8 @@ public sealed class HuishanShopCrew : MonoBehaviour
     [SerializeField] private Color helperColor = new Color32(155, 92, 119, 255);
 
     private readonly List<HuishanApprenticeActor> actors = new List<HuishanApprenticeActor>();
-    private int cashierWaypoint;
-    private Transform guidedShelf;
-    private bool guideArrived;
+    private readonly List<SalesJob> jobs = new List<SalesJob>();
+    private readonly HashSet<Transform> claimed = new HashSet<Transform>();
 
     internal IReadOnlyList<HuishanApprenticeActor> Actors => actors;
 
@@ -22,8 +27,9 @@ public sealed class HuishanShopCrew : MonoBehaviour
     {
         get
         {
-            if (actors.Count == 0 || cashierWaypoint != cashierRoute.Length)
+            if (actors.Count == 0 || jobs[0].customer != null)
                 return null;
+
             return ((Vector2)(actors[0].transform.position - cashierRoute[^1].position)).sqrMagnitude < .045f
                 ? actors[0] : null;
         }
@@ -39,13 +45,14 @@ public sealed class HuishanShopCrew : MonoBehaviour
 
             int index = actors.Count;
             Vector3 spawn = workshopSpawn == null
-                ? (index == 0 ? cashierRoute[0].position : guideStandby.position)
-                : workshopSpawn.position + Vector3.right * (1.0f + index * .82f);
+                ? (index == 0 ? cashierRoute[0].position : guideStandby.position + Vector3.left * ((index - 1) * .45f))
+                : workshopSpawn.position + Vector3.right * (1f + index * .82f);
             var actor = Instantiate(actorPrefab, spawn, Quaternion.identity, transform);
             actor.Setup(business.Profile(record.id), record.skills, business.SkillSystem,
                 index == 0 ? cashierColor : helperColor);
             actor.ShowTask(role == ApprenticeRole.Sales ? "上岗" : "候工");
             actors.Add(actor);
+            jobs.Add(new SalesJob());
         }
     }
 
@@ -58,37 +65,59 @@ public sealed class HuishanShopCrew : MonoBehaviour
         }
 
         actors.Clear();
-        cashierWaypoint = 0;
-        guidedShelf = null;
-        guideArrived = false;
+        jobs.Clear();
+        claimed.Clear();
         ShowStaffed(false);
     }
 
-    internal void TickSales(HuishanStreetCrowd crowd, float delta)
+    internal void TickSales(HuishanStreetCrowd crowd, bool playerAtRegister, float delta)
     {
-        if (actors.Count == 0)
-            return;
+        bool waiting = crowd.QueueCount > 0;
+        float aisle = guideAisle.position.y;
+        claimed.Clear();
+        for (int index = 0; index < actors.Count; index++)
+        {
+            var actor = actors[index];
+            var job = jobs[index];
+            // 有顾客排队且玩家没在收银时，第一位销售优先补柜台。余下的人在柜台有人后继续导购。
+            bool mayGuide = !waiting || playerAtRegister || (index > 0 && Cashier != null);
+            if (mayGuide && crowd.TryFindGuideRequest(actor.transform.position, claimed, job.customer,
+                    out Transform customer, out Vector2 destination, out bool browsing))
+            {
+                claimed.Add(customer);
+                job.customer = customer;
+                bool arrived = WalkAlongAisle(actor, destination, aisle, delta);
+                job.pitching = arrived && browsing && ((Vector2)(customer.position - actor.transform.position)).sqrMagnitude <= .45f;
+                actor.ShowTask(job.pitching ? "推荐泥人" : arrived ? "等候顾客" : "前往招呼");
+                continue;
+            }
 
-        var cashier = actors[0];
-        int target = Mathf.Min(cashierWaypoint, cashierRoute.Length - 1);
-        bool arrived = cashier.WalkTo(cashierRoute[target].position, delta);
-        if (arrived && cashierWaypoint < cashierRoute.Length)
-            cashierWaypoint++;
-        cashier.ShowTask(Cashier == null ? "走向柜台" : crowd.QueueCount > 0 ? "收银" : "柜台待客");
-
-        if (actors.Count < 2)
-            return;
-
-        // 第二位销售学徒去找正在挑选泥人的顾客，到达附近才会协助挑选。
-        guidedShelf = crowd.BrowsingRequest();
-        var guide = actors[1];
-        Vector2 destination = guidedShelf == null ? guideStandby.position
-            : guidedShelf.position + new Vector3(-.39f, -.50f, 0f);
-        guideArrived = WalkAlongAisle(guide, destination, guideAisle.position.y, delta);
-        guide.ShowTask(guidedShelf == null ? "候客" : guideArrived ? "介绍泥人" : "前往货架");
+            job.customer = null;
+            job.pitching = false;
+            if (index == 0 && !playerAtRegister)
+            {
+                bool arrived = WalkAlongAisle(actor, cashierRoute[^1].position, aisle, delta);
+                actor.ShowTask(!arrived ? "走向柜台" : waiting ? "收银" : "柜台待客");
+            }
+            else
+            {
+                Vector2 standby = guideStandby.position + Vector3.left * (index * .45f);
+                WalkAlongAisle(actor, standby, aisle, delta);
+                actor.ShowTask("候客");
+            }
+        }
     }
 
-    internal HuishanApprenticeActor GuideAt(Transform shelf) => guideArrived && guidedShelf == shelf ? actors[1] : null;
+    internal HuishanApprenticeActor GuideFor(Transform customer)
+    {
+        // 走到顾客身旁并开始推荐后，才把口才、推荐效果和成交经验归给这位学徒。
+        for (int index = 0; index < jobs.Count; index++)
+        {
+            if (jobs[index].customer == customer && jobs[index].pitching)
+                return actors[index];
+        }
+        return null;
+    }
 
     internal void ShowStaffed(bool staffed)
     {

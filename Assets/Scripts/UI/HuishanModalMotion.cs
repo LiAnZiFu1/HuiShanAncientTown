@@ -1,5 +1,8 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 public sealed class HuishanModalMotion : MonoBehaviour
@@ -18,6 +21,9 @@ public sealed class HuishanModalMotion : MonoBehaviour
     [SerializeField, Min(.05f)] private float backdropSeconds = .22f;
     [SerializeField, Min(0f)] private float edgePadding = 26f;
 
+    private static readonly List<HuishanModalMotion> VisibleLayers = new List<HuishanModalMotion>();
+    private static int dismissedFrame = -1;
+
     private readonly Dictionary<GameObject, Panel> panels = new Dictionary<GameObject, Panel>();
     private Panel current;
     private Panel outgoing;
@@ -25,6 +31,7 @@ public sealed class HuishanModalMotion : MonoBehaviour
     private Color scrimColor;
     private float darkness;
     internal bool IsVisible => current != null || outgoing != null;
+    internal event Action DismissRequested;
 
     internal bool IsShowing(GameObject target) => current != null && current.rect.gameObject == target;
     internal bool IsReady(GameObject target) => IsShowing(target) && current.progress >= 1f;
@@ -33,6 +40,11 @@ public sealed class HuishanModalMotion : MonoBehaviour
     {
         scrim = overlay.GetComponent<Image>();
         scrimColor = scrim.color;
+        // 遮罩接住空白处的点击，具体窗口决定如何关闭或保存。
+        var events = overlay.gameObject.AddComponent<EventTrigger>();
+        var click = new EventTrigger.Entry { eventID = EventTriggerType.PointerClick };
+        click.callback.AddListener(data => OnBackdropClick((PointerEventData)data));
+        events.triggers.Add(click);
         PaintBackdrop();
         overlay.gameObject.SetActive(false);
     }
@@ -53,6 +65,8 @@ public sealed class HuishanModalMotion : MonoBehaviour
 
         current = next;
         current.rect.SetAsLastSibling();
+        if (!overlay.gameObject.activeSelf)
+            VisibleLayers.Add(this);
         overlay.gameObject.SetActive(true);
         current.rect.gameObject.SetActive(true);
         Canvas.ForceUpdateCanvases();
@@ -82,7 +96,44 @@ public sealed class HuishanModalMotion : MonoBehaviour
         current = outgoing = null;
         darkness = 0f;
         PaintBackdrop();
+        HideOverlay();
+    }
+
+    private void OnDisable() => VisibleLayers.Remove(this);
+
+    private void HideOverlay()
+    {
+        VisibleLayers.Remove(this);
         overlay.gameObject.SetActive(false);
+    }
+
+    private void OnBackdropClick(PointerEventData pointer)
+    {
+        if (current == null || pointer.button != PointerEventData.InputButton.Left)
+            return;
+
+        // 没有可点击控件的卡片区域也可能把事件传到遮罩。检查按下与抬起的坐标，拖出卡片不会误关。
+        var rect = current.rect;
+        Camera camera = pointer.pressEventCamera;
+        if (!RectTransformUtility.RectangleContainsScreenPoint(rect, pointer.pressPosition, camera) &&
+            !RectTransformUtility.RectangleContainsScreenPoint(rect, pointer.position, camera))
+            RequestDismiss();
+    }
+
+    private void RequestDismiss()
+    {
+        if (current == null || dismissedFrame == Time.frameCount)
+            return;
+
+        // 多层弹窗都可收到键盘输入，只允许实际盖在最上面的窗口处理一次。
+        foreach (var layer in VisibleLayers)
+        {
+            if (layer != this && layer.overlay.GetSiblingIndex() > overlay.GetSiblingIndex())
+                return;
+        }
+
+        dismissedFrame = Time.frameCount;
+        DismissRequested?.Invoke();
     }
 
     private Panel Resolve(GameObject target)
@@ -103,6 +154,9 @@ public sealed class HuishanModalMotion : MonoBehaviour
     {
         if (!overlay.gameObject.activeSelf)
             return;
+
+        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            RequestDismiss();
 
         // UI 使用真实时间，游戏停表时也能继续播放入场与退场。
         float dt = Time.unscaledDeltaTime;
@@ -126,9 +180,9 @@ public sealed class HuishanModalMotion : MonoBehaviour
             PaintPanel(current, current.progress >= 1f);
         }
 
-        // 窗口退完前保留遮罩拦截，避免关闭按钮的点击穿透到场景。
+        // 窗口退完前保留遮罩拦截，关闭弹窗的同一次点击不会触发底下的控件。
         if (!IsVisible && darkness <= 0f)
-            overlay.gameObject.SetActive(false);
+            HideOverlay();
     }
 
     private void PaintPanel(Panel panel, bool ready)

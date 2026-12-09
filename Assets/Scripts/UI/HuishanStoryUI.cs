@@ -15,7 +15,7 @@ public sealed class HuishanStoryUI : MonoBehaviour
     [SerializeField] private Button journalButton;
     [SerializeField] private TMP_Text journalBadge;
     [SerializeField] private GameObject journal;
-    [SerializeField] private Button closeJournal;
+    [SerializeField] private GameObject journalUpdate;
     [SerializeField] private TMP_Text chapterTitle;
     [SerializeField] private TMP_Text taskTitle;
     [SerializeField] private TMP_Text taskStatus;
@@ -27,7 +27,6 @@ public sealed class HuishanStoryUI : MonoBehaviour
     [Header("对话")]
     [SerializeField] private GameObject dialogue;
     [SerializeField] private Button continueDialogue;
-    [SerializeField] private Button closeDialogue;
     [SerializeField] private TMP_Text speaker;
     [SerializeField] private TMP_Text dialogueText;
     [SerializeField] private TMP_Text lineCount;
@@ -46,10 +45,9 @@ public sealed class HuishanStoryUI : MonoBehaviour
     private void Awake()
     {
         journalButton.onClick.AddListener(ToggleJournal);
-        closeJournal.onClick.AddListener(menu.Close);
         continueDialogue.onClick.AddListener(AdvanceDialogue);
-        closeDialogue.onClick.AddListener(menu.Close);
-        story.Changed += RefreshJournal;
+        journalUpdate.SetActive(false);
+        story.Changed += OnStoryChanged;
     }
 
     private void Start()
@@ -97,10 +95,19 @@ public sealed class HuishanStoryUI : MonoBehaviour
             glyphs.Append(entry.text);
     }
 
-    private void OnDestroy() => story.Changed -= RefreshJournal;
+    private void OnDestroy() => story.Changed -= OnStoryChanged;
 
     private void Update()
     {
+        if (menu.IsPanelReady(journal))
+            journalUpdate.SetActive(false);
+
+        if (!menu.IsShowing(dialogue))
+        {
+            onConversationFinished = null;
+            return;
+        }
+
         var keyboard = Keyboard.current;
         if (menu.IsPanelReady(dialogue) && keyboard != null && !keyboard.escapeKey.wasPressedThisFrame &&
             (keyboard.eKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
@@ -120,6 +127,15 @@ public sealed class HuishanStoryUI : MonoBehaviour
     private void SelectTask(int task)
     {
         selected = task;
+        RefreshJournal();
+    }
+
+    private void OnStoryChanged(bool updated)
+    {
+        // 任务更新时亮起标记。日志实际滑入并可阅读后再清掉，快速取消不会漏读。
+        if (updated && !menu.IsPanelReady(journal))
+            journalUpdate.SetActive(true);
+
         RefreshJournal();
     }
 

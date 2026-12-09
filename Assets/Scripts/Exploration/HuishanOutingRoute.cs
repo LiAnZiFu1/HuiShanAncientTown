@@ -15,7 +15,6 @@ public sealed class HuishanOutingRoute : MonoBehaviour
     internal bool InTown { get; private set; }
     internal Vector2 StartPoint => streetStart.position;
     internal HuishanOutingArea Area => area;
-    internal string Directions => InTown ? "向西走到界碑，可回泥人铺前街。" : "沿街往东走到界碑，可进入祠堂前街。";
 
     internal void Begin()
     {
@@ -87,13 +86,13 @@ public sealed class HuishanOutingRoute : MonoBehaviour
         return toTown ? area.Arrival : (Vector2)streetReturn.position;
     }
 
-    internal bool TryRead(Vector2 position, float radiusSquared, out string title, out string description)
+    internal Transform FindLandmark(Vector2 position, float radiusSquared, out string title, out string description)
     {
         if (InTown)
-            return area.TryRead(position, radiusSquared, out title, out description);
+            return area.FindLandmark(position, radiusSquared, out title, out description);
 
         title = null;
         description = null;
-        return false;
+        return null;
     }
 }

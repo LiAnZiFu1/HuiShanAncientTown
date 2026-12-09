@@ -13,11 +13,11 @@ public sealed class HuishanUpperFloor : MonoBehaviour
 
     [SerializeField] private HuishanStreetDay day;
     [SerializeField] private Camera worldCamera;
+    [SerializeField] private Vector2 salesCameraOffset = new Vector2(0f, 1.22f);
+    [SerializeField, Min(1f)] private float salesCameraSize = 5.5f;
     [SerializeField] private Vector3 upperCameraPosition = new Vector3(40f, .32f, -10f);
     [SerializeField] private Vector3 workshopCameraPosition = new Vector3(80f, .32f, -10f);
     [SerializeField] private TMP_Text locationTitle;
-    [SerializeField] private GameObject workHud;
-    [SerializeField] private GameObject controlsHud;
     [SerializeField] private GameObject dayCard;
     [SerializeField] private Button shoppingButton;
     [SerializeField] private Button readingButton;
@@ -29,20 +29,18 @@ public sealed class HuishanUpperFloor : MonoBehaviour
     [SerializeField] private TMP_Text buyAfuCaption;
     [SerializeField] private Button buyCatButton;
     [SerializeField] private TMP_Text buyCatCaption;
-    [SerializeField] private Button backButton;
+    [SerializeField] private HuishanModalMotion activityMotion;
 
     private Vector3 streetCameraPosition;
+    private float streetCameraSize;
     private string streetTitle;
     private HuishanWorkshopRoom workshop;
-    private TMP_Text controlCaption;
-    private string normalControls;
 
     private void Awake()
     {
         streetCameraPosition = worldCamera.transform.position;
+        streetCameraSize = worldCamera.orthographicSize;
         streetTitle = locationTitle.text;
-        controlCaption = controlsHud.GetComponentInChildren<TMP_Text>(true);
-        normalControls = controlCaption.text;
 
         // 二楼是独立场景。加法加载保留一楼的经营规则、库存和存档实例。
         if (!SceneManager.GetSceneByName(SceneName).isLoaded)
@@ -54,7 +52,7 @@ public sealed class HuishanUpperFloor : MonoBehaviour
         readingButton.onClick.AddListener(ShowReading);
         buyAfuButton.onClick.AddListener(() => Buy(FigurineKind.Afu, AfuSupplyPrice));
         buyCatButton.onClick.AddListener(() => Buy(FigurineKind.SilkwormCat, CatSupplyPrice));
-        backButton.onClick.AddListener(CloseActivity);
+        activityMotion.DismissRequested += CloseActivity;
 
         buyAfuCaption.text = $"普通大阿福 · {AfuSupplyPrice} 文";
         buyCatCaption.text = $"普通蚕猫 · {CatSupplyPrice} 文";
@@ -63,9 +61,8 @@ public sealed class HuishanUpperFloor : MonoBehaviour
     public void ShowUpstairs(bool activities)
     {
         worldCamera.transform.position = upperCameraPosition;
+        worldCamera.orthographicSize = streetCameraSize;
         locationTitle.text = "泥人铺 · 二楼";
-        workHud.SetActive(false);
-        controlsHud.SetActive(false);
         shoppingButton.gameObject.SetActive(activities);
         readingButton.gameObject.SetActive(activities);
         ShowHome();
@@ -73,12 +70,14 @@ public sealed class HuishanUpperFloor : MonoBehaviour
 
     public void ShowStreet()
     {
-        ShowWorkspace(streetCameraPosition, streetTitle);
+        // 营业时镜头稍微拉近卖场，保留店门口的街道。离店探索和作坊仍使用原比例。
+        ShowWorkspace(streetCameraPosition + (Vector3)salesCameraOffset, streetTitle);
+        worldCamera.orthographicSize = salesCameraSize;
     }
 
-    internal void ShowOutingStreet() => ShowWorkspace(streetCameraPosition, "惠山古镇 · 泥人铺前街", true);
+    internal void ShowOutingStreet() => ShowWorkspace(streetCameraPosition, "惠山古镇 · 泥人铺前街");
 
-    internal void ShowOutingArea(HuishanOutingArea area) => ShowWorkspace(area.CameraPosition, area.AreaName, true);
+    internal void ShowOutingArea(HuishanOutingArea area) => ShowWorkspace(area.CameraPosition, area.AreaName);
 
     internal bool IsUpstairsLoaded => SceneManager.GetSceneByName(SceneName).isLoaded;
 
@@ -108,27 +107,22 @@ public sealed class HuishanUpperFloor : MonoBehaviour
         ShowWorkspace(workshopCameraPosition, "泥人铺 · 后台作坊");
     }
 
-    private void ShowWorkspace(Vector3 cameraPosition, string title, bool exploring = false)
+    private void ShowWorkspace(Vector3 cameraPosition, string title)
     {
         worldCamera.transform.position = cameraPosition;
+        worldCamera.orthographicSize = streetCameraSize;
         locationTitle.text = title;
-        controlCaption.text = exploring ? "WASD / 方向键  移动  ·  E 查看" : normalControls;
-        activityCard.SetActive(false);
-        workHud.SetActive(true);
-        controlsHud.SetActive(true);
+        activityMotion.CloseImmediately();
     }
 
     private void CloseActivity()
     {
+        activityMotion.Close();
         if (!day.FinishMorningActivity())
             ShowHome();
     }
 
-    private void ShowHome()
-    {
-        activityCard.SetActive(false);
-        dayCard.SetActive(true);
-    }
+    private void ShowHome() => dayCard.SetActive(true);
 
     private void ShowShop()
     {
@@ -145,11 +139,11 @@ public sealed class HuishanUpperFloor : MonoBehaviour
     private void ShowActivity(string title, string body, bool shopping)
     {
         dayCard.SetActive(false);
-        activityCard.SetActive(true);
         activityTitle.text = title;
         activityBody.text = body;
         buyAfuButton.gameObject.SetActive(shopping);
         buyCatButton.gameObject.SetActive(shopping);
+        activityMotion.Show(activityCard);
     }
 
     private void Buy(FigurineKind kind, int price)

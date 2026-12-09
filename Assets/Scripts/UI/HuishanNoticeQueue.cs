@@ -49,6 +49,9 @@ public sealed class HuishanNoticeQueue : MonoBehaviour
     internal void LevelUp(string detail) =>
         Enqueue(new Notice("技能提升", detail, string.Empty, levelColor));
 
+    internal void Outing(string detail) =>
+        Enqueue(new Notice("外出探索", detail, string.Empty, craftColor));
+
     private void Enqueue(Notice notice)
     {
         pending.Enqueue(notice);

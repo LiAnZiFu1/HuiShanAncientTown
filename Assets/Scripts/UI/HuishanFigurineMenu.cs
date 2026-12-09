@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 public sealed class HuishanFigurineMenu : MonoBehaviour
@@ -13,7 +12,6 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
     [SerializeField] private GameObject stockPanel;
     [SerializeField] private GameObject settingsPanel;
     [SerializeField] private TMP_Text craftProgressText;
-    [SerializeField] private Button closeButton;
     [SerializeField] private Button[] recipes;
 
     [Header("底栏")]
@@ -21,7 +19,6 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
     [SerializeField] private Button settingsButton;
 
     [Header("仓库")]
-    [SerializeField] private Button stockCloseButton;
     [SerializeField] private Button[] categoryButtons;
     [SerializeField] private TMP_Text stockHint;
     [SerializeField] private TMP_Text emptyHint;
@@ -34,11 +31,15 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
     [SerializeField] private Sprite[] figurineIcons;
 
     [Header("设置")]
-    [SerializeField] private Button settingsCloseButton;
     [SerializeField] private Slider volumeSlider;
     [SerializeField] private TMP_Text volumeLabel;
     [SerializeField] private Button fadeSpeedButton;
     [SerializeField] private TMP_Text fadeSpeedLabel;
+
+    [Header("地标说明")]
+    [SerializeField] private GameObject landmarkPanel;
+    [SerializeField] private TMP_Text landmarkTitle;
+    [SerializeField] private TMP_Text landmarkDescription;
 
     private const string VolumeKey = "Huishan.Settings.Volume";
     private const string FastFadeKey = "Huishan.Settings.FastFade";
@@ -59,6 +60,7 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
 
 
     public bool IsOpen => motion.IsVisible;
+    internal bool IsReadingLandmark => landmarkPanel.activeInHierarchy;
     internal bool IsShowing(GameObject panel) => motion.IsShowing(panel);
     internal bool IsPanelReady(GameObject panel) => motion.IsReady(panel);
 
@@ -67,9 +69,8 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
         recipeWindow.SetActive(false);
         stockPanel.SetActive(false);
         settingsPanel.SetActive(false);
-        closeButton.onClick.AddListener(Close);
-        stockCloseButton.onClick.AddListener(Close);
-        settingsCloseButton.onClick.AddListener(Close);
+        landmarkPanel.SetActive(false);
+        motion.DismissRequested += Close;
         warehouseButton.onClick.AddListener(() => TogglePanel(stockPanel));
         settingsButton.onClick.AddListener(() => TogglePanel(settingsPanel));
 
@@ -100,10 +101,11 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
         fadeSpeedButton.onClick.AddListener(ToggleFadeSpeed);
     }
 
-    private void Update()
+    internal void OpenLandmark(string title, string description)
     {
-        if (IsOpen && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-            Close();
+        landmarkTitle.text = title;
+        landmarkDescription.text = description;
+        ShowPanel(landmarkPanel);
     }
 
     public void OpenRecipes()

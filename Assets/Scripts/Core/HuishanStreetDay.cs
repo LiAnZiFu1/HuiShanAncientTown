@@ -38,7 +38,6 @@ public sealed class HuishanStreetDay : MonoBehaviour
         Crafting,
         Outing,
         Resting,
-        SalesSummary,
         Settlement
     }
 
@@ -75,7 +74,8 @@ public sealed class HuishanStreetDay : MonoBehaviour
         outingButton.onClick.AddListener(StartOuting);
         finishSlotCaption = finishSlotButton.GetComponentInChildren<TMP_Text>(true);
         finishSlotButton.onClick.AddListener(EndSlot);
-        summaryWindow.Confirmed += OnSummaryConfirmed;
+        summaryWindow.Dismissed += OnSummaryDismissed;
+        summaryWindow.RetryRequested += SaveSettlement;
         finishSlotButton.gameObject.SetActive(false);
     }
 
@@ -176,7 +176,7 @@ public sealed class HuishanStreetDay : MonoBehaviour
 
     private void Update()
     {
-        if (switching || !WorkSlotRunning || story.PausesWorld)
+        if (switching || !WorkSlotRunning || shop.StoryPaused)
             return;
 
         // 营业、制作和外出共用同一时段计时。跨地图的黑幕期间停表。
@@ -214,21 +214,41 @@ public sealed class HuishanStreetDay : MonoBehaviour
                 });
                 break;
             case Phase.Resting:
-                if (slot != 0)
-                    slot++;
-                ShowPlanning(string.Empty);
+                CompleteSlot();
                 break;
             case Phase.Settlement when saved:
-                day++;
-                slot = 0;
-                openedToday = false;
-                hasClosingSales = false;
-                closingSold = 0;
-                closingRevenue = 0;
-                shop.RestoreDailySales(0, 0);
-                ShowPlanning(string.Empty);
+                BeginTransition(SleepUntilMorning);
+                break;
+            case Phase.Settlement:
+                SaveSettlement();
                 break;
         }
+    }
+
+    private void SleepUntilMorning()
+    {
+        // 先在黑屏中写好次日存档。写入失败时留在已经结算的夜晚，可重新尝试睡觉。
+        HuishanDaySaveData morning = CaptureCheckpoint(HuishanSavePhase.Planning);
+        morning.day++;
+        morning.slot = 0;
+        morning.morning = true;
+        morning.opened = false;
+        morning.hasClosingSales = false;
+        morning.closingSold = morning.closingRevenue = morning.sold = morning.revenue = 0;
+        if (!saveFile.TrySave(morning, out string error))
+        {
+            saveStatus.text = "次日存档写入失败，请再试一次。";
+            Debug.LogWarning($"睡觉存档写入失败：{error}", this);
+            return;
+        }
+
+        day = morning.day;
+        slot = morning.slot;
+        openedToday = hasClosingSales = saved = false;
+        closingSold = closingRevenue = 0;
+        settlement = null;
+        shop.RestoreDailySales(0, 0);
+        ShowPlanning("已保存次日上午的进度。");
     }
 
     private void StartCrafting()
@@ -338,9 +358,10 @@ public sealed class HuishanStreetDay : MonoBehaviour
             return;
         }
 
-        phase = Phase.SalesSummary;
-        ShowSummaryBackdrop();
-        summaryWindow.Show($"{SlotNames[slot]}营业总结", day, units, income, shop.Stock, shop.Cash,
+        string title = $"{SlotNames[slot]}营业总结";
+        // 时段先自动推进。账单盖在下一时段的活动选择上，关掉即可看到新的安排。
+        CompleteSlot();
+        summaryWindow.Show(title, day, units, income, shop.Stock, shop.Cash,
             "本时段", DailyTotal(shop.SoldToday, shop.RevenueToday), string.Empty, true);
     }
 
@@ -355,17 +376,10 @@ public sealed class HuishanStreetDay : MonoBehaviour
 
     private void CompleteSlot(string message = "")
     {
-        if (slot == 0)
-        {
-            // 上午结束直接切到下午选择。总结窗口只是展示上午的账目，不需要额外按钮推进。
-            slot = 1;
-            ShowPlanning(message);
-            return;
-        }
-
         if (slot < LastSlot)
         {
-            ShowRest(message);
+            slot++;
+            ShowPlanning(message);
             return;
         }
 
@@ -374,23 +388,14 @@ public sealed class HuishanStreetDay : MonoBehaviour
         SaveSettlement();
     }
 
-    private void OnSummaryConfirmed()
+    private void OnSummaryDismissed()
     {
         if (switching || !summaryWindow.IsOpen)
             return;
 
-        if (phase == Phase.Settlement && !saved)
-        {
-            SaveSettlement();
-            return;
-        }
-
-        bool dayEnded = phase == Phase.Settlement;
         summaryWindow.Close();
-        if (dayEnded)
-            ShowRest("本日已存档。", true);
-        else
-            CompleteSlot();
+        if (phase == Phase.Settlement)
+            ShowBedtime();
     }
 
     internal string ChangeStaff(StaffAction action, string id, ApprenticeRole role)
@@ -404,9 +409,8 @@ public sealed class HuishanStreetDay : MonoBehaviour
             return message;
 
         shop.ChangeStaffCash(cost);
-        story.RosterChanged();
-        HuishanSavePhase current = phase == Phase.Settlement ? HuishanSavePhase.Settlement
-            : phase == Phase.Resting && slot != 0 ? HuishanSavePhase.Resting : HuishanSavePhase.Planning;
+        bool taskChanged = story.ReconcileRoster();
+        HuishanSavePhase current = phase == Phase.Settlement ? HuishanSavePhase.Settlement : HuishanSavePhase.Planning;
         HuishanDaySaveData checkpoint = CaptureCheckpoint(current);
         // 名单、岗位和费用写入同一存档。磁盘失败时恢复名单及现钱。
         if (!saveFile.TrySave(checkpoint, out string error))
@@ -424,6 +428,10 @@ public sealed class HuishanStreetDay : MonoBehaviour
             saved = true;
         }
 
+        // 招募任务只在名单和费用保存成功后发布更新，回滚时不会亮起误报。
+        if (taskChanged)
+            story.NotifyProgressChanged();
+
         saveStatus.text = "学徒安排已存档。";
         shop.NotifyStaffChanged();
         return message;
@@ -439,10 +447,8 @@ public sealed class HuishanStreetDay : MonoBehaviour
 
         // 进货存档记录当前时段和整天的累计账。写入失败则同时退回钱和货。
         bool resting = phase == Phase.Resting;
-        bool morningActivity = resting && slot == 0;
-        HuishanDaySaveData checkpoint = CaptureCheckpoint(morningActivity ? HuishanSavePhase.Planning
-            : resting ? HuishanSavePhase.Resting : HuishanSavePhase.Settlement);
-        if (morningActivity)
+        HuishanDaySaveData checkpoint = CaptureCheckpoint(resting ? HuishanSavePhase.Planning : HuishanSavePhase.Settlement);
+        if (resting)
             checkpoint.slot = 1;
         if (!saveFile.TrySave(checkpoint, out string error))
         {
@@ -525,17 +531,15 @@ public sealed class HuishanStreetDay : MonoBehaviour
         outingButton.gameObject.SetActive(false);
     }
 
-    private void ShowRest(string message, bool dayEnded = false)
+    private void ShowBedtime()
     {
-        phase = dayEnded ? Phase.Settlement : Phase.Resting;
-
         elapsed = 0f;
         ShowClock(SlotBoundaries[slot + 1]);
         ShowUpstairs(true);
         panelTitle.text = "二楼休息";
-        panelDetails.text = dayEnded ? $"第 {day} 天已结束。" : $"{SlotNames[slot]}已结束。";
-        saveStatus.text = message;
-        primaryCaption.text = dayEnded ? "进入次日上午" : $"进入{SlotNames[slot + 1]}";
+        panelDetails.text = $"第 {day} 天已结束。";
+        saveStatus.text = saved ? "本日已存档。" : "存档失败，请重试。";
+        primaryCaption.text = saved ? "睡觉" : "重试存档";
         restButton.gameObject.SetActive(false);
         craftButton.gameObject.SetActive(false);
         outingButton.gameObject.SetActive(false);

@@ -1,21 +1,53 @@
-using TMPro;
 using UnityEngine;
 
 public sealed class HuishanShopShelf : MonoBehaviour
 {
+    [SerializeField] private FigurineKind kind;
     [SerializeField] private Transform browsePoint;
-    [SerializeField] private TMP_Text quantityText;
-    [SerializeField] private GameObject[] figurinesByQuality;
+    [SerializeField] private SpriteRenderer[] displaySlots;
 
-    public Transform BrowsePoint => browsePoint;
+    private readonly int[] byQuality = new int[HuishanWarehouse.QualityCount];
 
-    public void RefreshDisplay(bool visible, int common, int fine, int treasured)
+    internal FigurineKind Kind => kind;
+    internal Vector2 BrowsePoint => browsePoint.position;
+    internal int Capacity => displaySlots.Length;
+    internal int Displayed { get; private set; }
+
+    internal void ClearDisplay()
     {
-        // 每个亮起的占位泥人代表一种有货的品质，数牌显示该品质的完整可售数量。
-        figurinesByQuality[0].SetActive(visible && common > 0);
-        figurinesByQuality[1].SetActive(visible && fine > 0);
-        figurinesByQuality[2].SetActive(visible && treasured > 0);
-        quantityText.text = visible ? $"普{common}  精{fine}  珍{treasured}" : "闭店";
+        System.Array.Clear(byQuality, 0, byQuality.Length);
+        Displayed = 0;
+    }
+
+    internal void AddDisplay(FigurineQuality quality)
+    {
+        // 一个格位就是一件可取的现货。价格与颜色仍按该件的实际品质计算。
+        displaySlots[Displayed].color = Color.Lerp(Color.white, StockColor(quality), .34f);
+        Displayed++;
+        byQuality[(int)quality]++;
+    }
+
+    internal void RefreshDisplay()
+    {
+        for (int index = 0; index < Capacity; index++)
+            displaySlots[index].gameObject.SetActive(index < Displayed);
+    }
+
+    internal bool TryPickDisplayed(out FigurineQuality quality)
+    {
+        int index = Random.Range(0, Displayed);
+        for (int current = 0; current < byQuality.Length; current++)
+        {
+            index -= byQuality[current];
+            if (index >= 0)
+                continue;
+
+            quality = (FigurineQuality)current;
+            return true;
+        }
+
+        quality = FigurineQuality.Common;
+        return false;
     }
 
     internal static Color32 StockColor(FigurineQuality quality)

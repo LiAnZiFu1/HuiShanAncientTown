@@ -86,8 +86,6 @@ public sealed class HuishanManagementMenu : MonoBehaviour
     [SerializeField] private Button staffButton;
     [SerializeField] private GameObject skillsPanel;
     [SerializeField] private GameObject staffPanel;
-    [SerializeField] private Button closeSkills;
-    [SerializeField] private Button closeStaff;
     [SerializeField] private SkillCard[] skillCards;
     [SerializeField] private Button[] skillCharacters;
     [SerializeField] private TMP_Text summary;
@@ -107,8 +105,6 @@ public sealed class HuishanManagementMenu : MonoBehaviour
     {
         skillsButton.onClick.AddListener(() => Toggle(skillsPanel));
         staffButton.onClick.AddListener(() => Toggle(staffPanel));
-        closeSkills.onClick.AddListener(menu.Close);
-        closeStaff.onClick.AddListener(menu.Close);
         refreshButton.onClick.AddListener(() => Change(StaffAction.Refresh, null, ApprenticeRole.Idle));
 
         for (int index = 0; index < skillCharacters.Length; index++)

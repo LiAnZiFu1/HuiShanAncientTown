@@ -50,6 +50,7 @@ public sealed class HuishanWorkshopRoom : MonoBehaviour
     internal float AssistDelay => assistDelay;
 
     internal Transform Socket(HuishanCraftStep step) => workstations[(int)step - 1].Worktop;
+    internal Transform FocusTarget(HuishanCraftStep step) => Socket(step).parent;
     internal Vector2 InteractionPoint(HuishanCraftStep step) => workstations[(int)step - 1].Position;
     internal Vector2 HelperPoint(HuishanCraftStep step) => InteractionPoint(step) + new Vector2(.55f, -.19f);
 

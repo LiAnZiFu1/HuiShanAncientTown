@@ -15,18 +15,19 @@ public sealed class HuishanSalesSummaryWindow : MonoBehaviour
     [SerializeField] private TMP_Text dayTotal;
     [SerializeField] private TMP_Text balance;
     [SerializeField] private TMP_Text status;
-    [SerializeField] private Button confirmButton;
-    [SerializeField] private TMP_Text confirmCaption;
+    [SerializeField] private Button retryButton;
 
     internal bool IsOpen => motion.IsVisible;
-    internal event Action Confirmed;
+    internal event Action Dismissed;
+    internal event Action RetryRequested;
 
     private void Awake()
     {
-        confirmButton.onClick.AddListener(() =>
+        motion.DismissRequested += () => Dismissed?.Invoke();
+        retryButton.onClick.AddListener(() =>
         {
             if (motion.IsReady(card))
-                Confirmed?.Invoke();
+                RetryRequested?.Invoke();
         });
     }
 
@@ -42,7 +43,7 @@ public sealed class HuishanSalesSummaryWindow : MonoBehaviour
         dayTotal.gameObject.SetActive(!string.IsNullOrEmpty(aggregate));
         balance.text = $"剩余库存 {stock} 件    ·    现钱 {cash} 文";
         status.text = message;
-        confirmCaption.text = saved ? "关闭总结" : "重试存档";
+        retryButton.gameObject.SetActive(!saved);
         motion.Show(card);
     }
 

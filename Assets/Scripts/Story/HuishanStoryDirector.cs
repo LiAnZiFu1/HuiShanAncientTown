@@ -38,7 +38,7 @@ public sealed class HuishanStoryDirector : MonoBehaviour
     private int index;
     private int count;
 
-    internal event Action Changed;
+    internal event Action<bool> Changed;
 
     internal IReadOnlyList<HuishanStoryConfig.Task> Tasks => chapter.Tasks;
     internal string ChapterTitle => chapter.ChapterTitle;
@@ -64,7 +64,8 @@ public sealed class HuishanStoryDirector : MonoBehaviour
             ? Mathf.Clamp(progress.count, 0, Target(Current) - 1)
             : 0;
         ReconcileRoster();
-        Changed?.Invoke();
+        // 存档恢复只同步视图，加载已有进度不会显示成刚刚发生的更新。
+        Changed?.Invoke(false);
     }
 
     internal HuishanStoryProgress Capture()
@@ -92,14 +93,10 @@ public sealed class HuishanStoryDirector : MonoBehaviour
             ReconcileRoster();
         }
 
-        Changed?.Invoke();
+        NotifyProgressChanged();
     }
 
-    internal void RosterChanged()
-    {
-        if (ReconcileRoster())
-            Changed?.Invoke();
-    }
+    internal void NotifyProgressChanged() => Changed?.Invoke(true);
 
     internal bool Converse(HuishanDialogueRole role, string name)
     {
@@ -122,7 +119,7 @@ public sealed class HuishanStoryDirector : MonoBehaviour
 
     internal static int Target(HuishanStoryConfig.Task task) => Mathf.Max(1, task.target);
 
-    private bool ReconcileRoster()
+    internal bool ReconcileRoster()
     {
         // 老存档可能已经雇过学徒。进到招募目标时直接认领现有名单。
         bool changed = false;
