@@ -41,7 +41,14 @@ public sealed class HuishanStreetShop : MonoBehaviour
     private bool isTrading;
     private bool transitionPaused;
 
+    // 判定、交互读刚体位置。相机和画面遮挡读插值后的显示位置，避免两者错开一个物理帧。
     internal Vector2 Position => player.position;
+    internal Vector2 VisualPosition => player.transform.position;
+    internal bool IsOuting => outingRoute != null;
+    internal bool CanCrossOutingBoundary => IsOuting && !figurineMenu.IsOpen;
+    // 滚动窗口内容、阅读对话或黑屏转场时，镜头不接收滚轮输入。
+    internal bool CanZoomOuting => IsOuting && !transitionPaused && !StoryPaused && !figurineMenu.IsOpen;
+    internal HuishanOutingArea OutingArea => outingRoute?.Area;
     public int Stock => warehouse.Total;
     public int SpecialProgress { get; private set; }
     public int Cash => cash;
@@ -50,28 +57,38 @@ public sealed class HuishanStreetShop : MonoBehaviour
     internal HuishanGameConfig BusinessConfig => businessConfig;
     internal HuishanBusiness Business { get; private set; }
     internal event Action BusinessChanged;
-    internal HuishanCraftStep WorkshopStep => production.Next;
-    internal FigurineKind WorkshopKind => production.Kind;
-    internal FigurineQuality WorkshopQuality => production.Quality;
-    internal bool StoryPaused => story.PausesWorld || figurineMenu.IsReadingLandmark;
+    internal HuishanSupplies Supplies { get; } = new();
+    internal System.Collections.Generic.List<HuishanWorkRecord> SnapshotWork() => production.Snapshot();
+    internal bool StoryPaused => story.PausesWorld || figurineMenu.IsTownMapOpen;
+    internal Sprite GuestSprite => story.GuestSprite;
+    internal bool MenuBusy => figurineMenu.IsOpen;
+    internal bool Performing => story.Performing;
+    internal bool Commission => story.IsCommission;
     internal bool WaitsForStoryCustomer => story.WantsCustomer;
     internal bool HasCashier => isTrading && !transitionPaused && !StoryPaused && (PlayerAtRegister || crew.Cashier != null);
     internal float CheckoutRate => 1f / (1f - Mathf.Clamp(crew.Cashier?.Profile.checkoutSpeed ?? 0f, 0f, .8f));
 
+    internal bool AtCounter => PlayerAtRegister;
     private bool PlayerAtRegister =>
         (player.position - (Vector2)salesSpot.position).sqrMagnitude <= cashierRadius * cashierRadius;
 
     internal HuishanApprenticeActor GuideFor(Transform customer) => crew.GuideFor(customer);
 
-    internal void RestoreWorkpiece(HuishanCraftStep step, FigurineKind kind, FigurineQuality quality)
-        => production.Restore(step, kind, quality);
+    internal void RestoreWork(System.Collections.Generic.List<HuishanWorkRecord> work) => production.Restore(work);
 
     private void Awake()
     {
         streetSpawn = player.position;
+        HuishanWalker.Dress(player.transform,0);
+        var marker=player.transform.Find("玩家头顶标识");
+        if(marker) marker.gameObject.SetActive(false);
+        gameObject.AddComponent<HuishanSummerView>();
+        gameObject.AddComponent<HuishanSound>();
+        gameObject.AddComponent<HuishanSummerUI>();
         Business = new HuishanBusiness(businessConfig);
         Business.SkillSystem.Changed += NotifyStaffChanged;
-        production = new HuishanWorkshopProduction(Business, playerHands, notices.LevelUp, StoreFinishedFigurine);
+        Supplies.Load();
+        production = new HuishanWorkshopProduction(Business, Supplies, playerHands, notices.LevelUp, StoreFinishedFigurine);
     }
 
     internal void RestoreBusiness(HuishanCharacterSkills playerSkills, HuishanStaffState staff)
@@ -80,7 +97,7 @@ public sealed class HuishanStreetShop : MonoBehaviour
         BusinessChanged?.Invoke();
     }
 
-    internal void ChangeStaffCash(int cost)
+    internal void SpendCash(int cost)
     {
         cash -= cost;
         RefreshTotals();
@@ -108,26 +125,6 @@ public sealed class HuishanStreetShop : MonoBehaviour
 
     internal System.Collections.Generic.List<HuishanFigurineStack> SnapshotStock() => warehouse.Snapshot();
 
-    internal bool TryPurchaseStock(FigurineKind kind, int price)
-    {
-        if (price <= 0 || cash < price || !HuishanWarehouse.IsStockKind(kind, FigurineQuality.Common))
-            return false;
-
-        cash -= price;
-        warehouse.Add(kind, FigurineQuality.Common);
-        RefreshTotals();
-        figurineMenu.RefreshWarehouse();
-        return true;
-    }
-
-    internal void RefundStockPurchase(FigurineKind kind, int price)
-    {
-        warehouse.TryTake(kind, FigurineQuality.Common);
-        cash += price;
-        RefreshTotals();
-        figurineMenu.RefreshWarehouse();
-    }
-
     internal void SetTransitionPaused(bool paused)
     {
         transitionPaused = paused;
@@ -142,6 +139,13 @@ public sealed class HuishanStreetShop : MonoBehaviour
         }
     }
 
+    private void ActivateSupplies(bool workshop)
+    {
+        Supplies.Begin(workshop);
+        foreach (var item in Supplies.Products)
+            if (!item.permanent && Supplies.Active(item)) notices.SupplyUsed(item);
+    }
+
     public void SetTrading(bool allowed)
     {
         interactionHints.Clear();
@@ -149,11 +153,14 @@ public sealed class HuishanStreetShop : MonoBehaviour
         workshopRoom = null;
         outingRoute = null;
         crew.Clear();
+        if (allowed && !isTrading) ActivateSupplies(false);
+        else if (!allowed) Supplies.End();
         isTrading = allowed;
         crowd.SetShopOpen(allowed);
         crowd.enabled = allowed && !transitionPaused;
         if (allowed)
         {
+            story.DisplayPortrait(salesFocus);
             MovePlayerTo(streetSpawn);
             crew.Begin(Business, ApprenticeRole.Sales);
         }
@@ -175,15 +182,16 @@ public sealed class HuishanStreetShop : MonoBehaviour
         workshopRoom = room;
         MovePlayerTo(room.PlayerSpawn.position);
         crew.Begin(Business, ApprenticeRole.Workshop, room.PlayerSpawn);
+        ActivateSupplies(true);
         production.Enter(room, crew.Actors);
         RefreshTotals();
     }
 
-    internal void EnterOuting(HuishanOutingRoute route)
+    internal void EnterOuting(HuishanOutingRoute route, Vector2 arrival)
     {
         SetTrading(false);
         outingRoute = route;
-        MoveOnOuting(route.StartPoint);
+        MoveOnOuting(arrival);
         RefreshTotals();
     }
 
@@ -237,18 +245,26 @@ public sealed class HuishanStreetShop : MonoBehaviour
 
         movement = keyboard == null ? Vector2.zero : ReadMovement(keyboard);
         bool interact = keyboard != null && keyboard.eKey.wasPressedThisFrame;
-        float workDistance = workRadius * workRadius;
         if (outingRoute != null)
         {
-            UpdateOuting(interact, workDistance);
+            story.Explore(outingRoute.Area, player.position, interact, interactionHints);
+            if (StoryPaused) SuspendPlayer();
             return;
         }
+        float workDistance = workRadius * workRadius;
 
         Transform workTarget = null;
         string workKey = null;
         string action = null;
         if (workshopRoom != null)
         {
+            // 备泥与取件共用泥料架，额外保留一个独立开工入口。
+            if (keyboard?.rKey.wasPressedThisFrame == true && production.CanPrepare(player.position, workDistance))
+            {
+                figurineMenu.OpenRecipes();
+                SuspendPlayer();
+                return;
+            }
             action = production.InteractionHint(player.position, workDistance, out workTarget);
             if (workTarget != null)
                 workKey = "E";
@@ -294,20 +310,6 @@ public sealed class HuishanStreetShop : MonoBehaviour
         interactionHints.ShowTalk(talkTarget, workUsesE ? "F" : "E", speaker);
     }
 
-    private void UpdateOuting(bool interact, float distanceSquared)
-    {
-        Transform sign = outingRoute.FindLandmark(player.position, distanceSquared, out string title, out string description);
-        if (sign != null && interact)
-        {
-            figurineMenu.OpenLandmark(title, description);
-            SuspendPlayer();
-            return;
-        }
-
-        interactionHints.ShowWork(sign, "E", title);
-        interactionHints.ShowTalk(null, null, null);
-    }
-
     private void SuspendPlayer()
     {
         interactionHints.Clear();
@@ -321,7 +323,7 @@ public sealed class HuishanStreetShop : MonoBehaviour
         float radiusSquared = talkRadius * talkRadius;
         Transform nearest = isTrading ? crowd.NearbyCustomer(point, radiusSquared) : null;
         float bestDistance = nearest == null ? radiusSquared : ((Vector2)nearest.position - point).sqrMagnitude;
-        speaker = nearest == null ? null : "顾客";
+        speaker = nearest == null ? null : crowd.IsStoryGuest(nearest) && story.WantsCustomer ? "陆遥" : "顾客";
         role = HuishanDialogueRole.Customer;
         foreach (var actor in crew.Actors)
         {
@@ -378,14 +380,14 @@ public sealed class HuishanStreetShop : MonoBehaviour
             figurineMenu.Close();
     }
 
-    private void StoreFinishedFigurine(FigurineKind kind, FigurineQuality quality)
+    private void StoreFinishedFigurine(FigurineKind kind, FigurineQuality quality, string helper)
     {
         // 入库只记库存和成品奖励。具体工序的技艺经验已发给实际加工的人。
-        warehouse.Add(kind, quality);
-        story.Observe(HuishanStorySignal.FinishedFigurine);
+        bool commission = story.Crafted(kind, helper);
+        if (!commission) warehouse.Add(kind, quality);
 
         SpecialProgress++;
-        notices.FinishedFigurine($"{HuishanWarehouse.QualityName(quality)}{HuishanWarehouse.NameOf(kind)}");
+        notices.FinishedFigurine(commission ? "双人小像 · 已封盒" : $"{HuishanWarehouse.QualityName(quality)}{HuishanWarehouse.NameOf(kind)}");
         if (SpecialProgress == HuishanWarehouse.CraftsPerSpecial)
         {
             warehouse.Add(FigurineKind.GoldenAfu, FigurineQuality.Treasured);
@@ -451,16 +453,17 @@ public sealed class HuishanStreetShop : MonoBehaviour
         HuishanCharacterSkills cashierSkills = cashier == null ? Business.PlayerSkills : cashier.Skills;
         var guideSkills = guide == null ? null : guide.Skills;
         var skills = Business.SkillSystem;
-        int price = skills.SalePrice(kind, quality, cashierSkills, guideSkills);
+        int price = skills.SalePrice(kind, quality, cashierSkills, guideSkills) + Supplies.PriceBonus;
         bool cashierGrew = skills.RecordCashier(cashierSkills);
         bool guideGrew = guideSkills != null && skills.RecordGuide(guideSkills);
         cash += price;
         RevenueToday += price;
         SoldToday++;
-        story.Observe(HuishanStorySignal.Sale);
+        story.Sold(kind, cashier?.Profile.displayName ?? guide?.Profile.displayName);
         RefreshTotals();
         RefreshShelves();
         figurineMenu.RefreshWarehouse();
+        HuishanSound.Cue("风铃",.46f);
         notices.Income($"{HuishanWarehouse.QualityName(quality)}{HuishanWarehouse.NameOf(kind)}", price);
         if (cashierGrew)
             notices.LevelUp($"{(cashier == null ? "你的" : cashier.Profile.displayName + "的")}口才升到 {skills.Level(cashierSkills, HuishanSkill.Speech)} 级");
@@ -486,6 +489,18 @@ public sealed class HuishanStreetShop : MonoBehaviour
                 for (int quality = 0; quality < HuishanWarehouse.QualityCount; quality++)
                     displayStock[kind, quality] = warehouse.Count((FigurineKind)kind, (FigurineQuality)quality)
                         - reserved[kind, quality];
+            }
+
+            // 委托库存优先从普通品质留起，与交付时的扣减顺序一致。
+            for (int k = 0; k < HuishanWarehouse.KindCount; k++)
+            {
+                int hold = story.Held((FigurineKind)k);
+                for (int q = 0; q < HuishanWarehouse.QualityCount && hold > 0; q++)
+                {
+                    int take = Mathf.Min(hold, displayStock[k,q]);
+                    displayStock[k,q] -= take;
+                    hold -= take;
+                }
             }
 
             // 逐层轮流补各货架，同一品类少量库存也能分散陈列。超出格位的存货留在仓库。
@@ -516,6 +531,35 @@ public sealed class HuishanStreetShop : MonoBehaviour
             shelf.RefreshDisplay();
     }
 
-    private void RefreshTotals() => cashText.text = $"现钱  {cash} 文";
+    internal int StoryStock(FigurineKind kind)
+    {
+        int total = 0;
+        for (int q=0;q<HuishanWarehouse.QualityCount;q++)
+            total += warehouse.Count(kind,(FigurineQuality)q);
+        return total;
+    }
+
+    internal bool Deliver(FigurineKind kind, int amount)
+    {
+        if (isTrading || amount <= 0 || StoryStock(kind) < amount) return false;
+        for (int q=0;q<HuishanWarehouse.QualityCount && amount>0;q++)
+            while (amount > 0 && warehouse.TryTake(kind,(FigurineQuality)q)) amount--;
+        figurineMenu.RefreshWarehouse();
+        RefreshShelves();
+        BusinessChanged?.Invoke();
+        return true;
+    }
+
+    internal void Credit(int amount)
+    {
+        cash += amount;
+        RevenueToday += amount;
+        HuishanSound.Cue("风铃",.46f);
+        notices.Income("夏夜委托", amount);
+        RefreshTotals();
+        BusinessChanged?.Invoke();
+    }
+
+    private void RefreshTotals() => cashText.text = $"余额  {cash} 元";
 
 }

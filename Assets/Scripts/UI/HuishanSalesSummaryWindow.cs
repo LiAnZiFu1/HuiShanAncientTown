@@ -38,10 +38,10 @@ public sealed class HuishanSalesSummaryWindow : MonoBehaviour
         date.text = $"第 {day} 天";
         period.text = salesPeriod;
         sold.text = $"{units} 件";
-        revenue.text = $"{income} 文";
+        revenue.text = $"{income} 元";
         dayTotal.text = aggregate;
         dayTotal.gameObject.SetActive(!string.IsNullOrEmpty(aggregate));
-        balance.text = $"剩余库存 {stock} 件    ·    现钱 {cash} 文";
+        balance.text = $"剩余库存 {stock} 件    ·    余额 {cash} 元";
         status.text = message;
         retryButton.gameObject.SetActive(!saved);
         motion.Show(card);

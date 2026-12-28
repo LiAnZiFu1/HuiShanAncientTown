@@ -5,6 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 public sealed class HuishanStoryUI : MonoBehaviour
 {
@@ -30,7 +31,6 @@ public sealed class HuishanStoryUI : MonoBehaviour
     [SerializeField] private TMP_Text speaker;
     [SerializeField] private TMP_Text dialogueText;
     [SerializeField] private TMP_Text lineCount;
-    [SerializeField] private TMP_Text continueCaption;
 
     private readonly List<HuishanQuestLogRow> rows = new List<HuishanQuestLogRow>();
     private HuishanStoryConfig.Line[] lines;
@@ -39,19 +39,56 @@ public sealed class HuishanStoryUI : MonoBehaviour
     private int line;
     private int lastInputFrame;
     private int selected;
+    private Button replay;
 
-    internal bool PausesWorld => journal.activeInHierarchy || dialogue.activeInHierarchy;
+    // 复用标题的中文字体。按钮放在日志页眉，避免挤占可滚动的章节列表。
+    private void BuildReplayButton()
+    {
+        var go = new GameObject("重温演出", typeof(RectTransform), typeof(Image), typeof(Button));
+        var rect = (RectTransform)go.transform;
+        rect.SetParent(journal.transform, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
+        rect.anchoredPosition = new Vector2(-28, -20);
+        rect.sizeDelta = new Vector2(130, 43);
+        replay = go.GetComponent<Button>();
+        replay.targetGraphic = go.GetComponent<Image>();
+        replay.targetGraphic.color = new Color32(47, 88, 91, 255);
+        var label = Instantiate(chapterTitle, rect, false);
+        label.rectTransform.anchorMin = Vector2.zero;
+        label.rectTransform.anchorMax = Vector2.one;
+        label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+        label.alignment = TextAlignmentOptions.Center;
+        label.fontSize = 18;
+        label.color = new Color32(255, 242, 208, 255);
+        label.text = "重温演出";
+        label.raycastTarget = false;
+        replay.onClick.AddListener(() => story.Replay(story.Tasks[selected].id));
+        go.SetActive(false);
+    }
+
+    internal TMP_FontAsset StoryFont => chapterTitle.font;
+    private HuishanVisits visits;
+    internal HuishanVisits Visits => visits ??= new HuishanVisits(menu,dialogue.transform.parent,StoryFont);
+    internal bool PausesWorld => journal.activeInHierarchy || dialogue.activeInHierarchy || visits?.Visible == true;
 
     private void Awake()
     {
         journalButton.onClick.AddListener(ToggleJournal);
-        continueDialogue.onClick.AddListener(AdvanceDialogue);
+        SetupDialogueCard();
         journalUpdate.SetActive(false);
         story.Changed += OnStoryChanged;
     }
 
     private void Start()
     {
+        // 预留四位数字的进度宽度，避免 12/12 与“任务日志”重叠。
+        journalBadge.enableAutoSizing = true;
+        journalBadge.fontSizeMin = 11;
+        journalBadge.fontSizeMax = 15;
+        journalBadge.alignment = TextAlignmentOptions.Center;
+        foreach (var text in journalButton.GetComponentsInChildren<TMP_Text>(true))
+            if (text.text == "任务日志") text.fontSize = 18;
+        BuildReplayButton();
         PrepareStoryGlyphs();
         chapterTitle.text = story.ChapterTitle;
         for (int index = 0; index < story.Tasks.Count; index++)
@@ -95,10 +132,15 @@ public sealed class HuishanStoryUI : MonoBehaviour
             glyphs.Append(entry.text);
     }
 
-    private void OnDestroy() => story.Changed -= OnStoryChanged;
+    private void OnDestroy()
+    {
+        visits?.Dispose();
+        story.Changed -= OnStoryChanged;
+    }
 
     private void Update()
     {
+        visits?.Tick();
         if (menu.IsPanelReady(journal))
             journalUpdate.SetActive(false);
 
@@ -122,6 +164,10 @@ public sealed class HuishanStoryUI : MonoBehaviour
 
         selected = Mathf.Max(0, Mathf.Min(story.ActiveIndex, rows.Count - 1));
         RefreshJournal();
+        // 日志打开时让当前章节滚到可见区域，兼容旧版只有六行的窗口。
+        Canvas.ForceUpdateCanvases();
+        var scroll = rowsParent.GetComponentInParent<ScrollRect>();
+        if (scroll != null && rows.Count > 1) scroll.verticalNormalizedPosition = 1f - (float)selected / (rows.Count - 1);
     }
 
     private void SelectTask(int task)
@@ -163,10 +209,11 @@ public sealed class HuishanStoryUI : MonoBehaviour
         var task = story.Tasks[selected];
         bool complete = story.IsComplete(selected);
         bool active = selected == story.ActiveIndex;
+        replay.gameObject.SetActive(complete && story.CanReplay(task.id));
         taskTitle.text = task.title;
-        taskStatus.text = complete ? "已完成" : active ? $"进行中  {story.ActiveCount}/{HuishanStoryDirector.Target(task)}" : "未解锁";
+        taskStatus.text = complete ? "已完成" : active ? "进行中" : "未解锁";
         taskDescription.text = complete || active ? task.description : "完成前面的任务后解锁。";
-        taskObjective.text = complete || active ? task.objective : string.Empty;
+        taskObjective.text = active ? story.Objective : complete ? story.Keepsake(task.id) ?? task.objective : string.Empty;
     }
 
     internal void ShowDialogue(string name, HuishanStoryConfig.Line[] conversation, Action finished)
@@ -178,6 +225,40 @@ public sealed class HuishanStoryUI : MonoBehaviour
         lastInputFrame = Time.frameCount;
         menu.TogglePanel(dialogue);
         DrawLine();
+    }
+
+    private void SetupDialogueCard()
+    {
+        // 复用原场景中的纸面和边框，收掉操作区，让正文下方只留一行内边距。
+        var card = (RectTransform)dialogue.transform;
+        var footer = (RectTransform)card.Find("底部操作分隔线");
+        continueDialogue.gameObject.SetActive(false);
+        lineCount.gameObject.SetActive(false);
+        card.Find("对话按键提示").gameObject.SetActive(false);
+        footer.gameObject.SetActive(false);
+        float trim = card.rect.height + footer.anchoredPosition.y - 5f;
+        foreach (var part in new[] { "窗框落影", "深色外框", "木色内框", "窗口纸面" })
+        {
+            var rect = (RectTransform)card.Find(part);
+            rect.sizeDelta -= Vector2.up * trim;
+        }
+        card.sizeDelta -= Vector2.up * trim;
+
+        // 文字与空白处均可轻触翻页，键盘仍走同一套防连按判定。
+        if (!dialogue.TryGetComponent<Image>(out var hit))
+        {
+            hit = dialogue.AddComponent<Image>();
+            hit.color = Color.clear;
+        }
+        hit.raycastTarget = true;
+        var clicks = dialogue.AddComponent<EventTrigger>();
+        var entry = new EventTrigger.Entry { eventID = EventTriggerType.PointerClick };
+        entry.callback.AddListener(data =>
+        {
+            if (data is PointerEventData pointer && pointer.button == PointerEventData.InputButton.Left)
+                AdvanceDialogue();
+        });
+        clicks.triggers.Add(entry);
     }
 
     private void AdvanceDialogue()
@@ -204,7 +285,5 @@ public sealed class HuishanStoryUI : MonoBehaviour
         var current = lines[line];
         speaker.text = current.playerSpeaks ? "你" : speakerName;
         dialogueText.text = current.text;
-        lineCount.text = $"{line + 1} / {lines.Length}";
-        continueCaption.text = line + 1 == lines.Length ? "结束对话" : "继续";
     }
 }

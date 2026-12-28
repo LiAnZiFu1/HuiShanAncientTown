@@ -8,6 +8,7 @@ internal sealed class HuishanStoryProgress
     public List<string> completed;
     public string activeId;
     public int count;
+    public SummerProgress summer;
 
     internal static bool IsValid(HuishanStoryProgress progress)
     {
@@ -28,7 +29,7 @@ internal sealed class HuishanStoryProgress
     }
 }
 
-public sealed class HuishanStoryDirector : MonoBehaviour
+public sealed partial class HuishanStoryDirector : MonoBehaviour
 {
     [SerializeField] private HuishanStoryConfig chapter;
     [SerializeField] private HuishanStreetShop shop;
@@ -45,12 +46,25 @@ public sealed class HuishanStoryDirector : MonoBehaviour
     internal HuishanStoryConfig.Line[] Greeting(HuishanDialogueRole role) => chapter.Greeting(role);
     internal int ActiveIndex => index;
     internal int ActiveCount => count;
-    internal bool PausesWorld => view.PausesWorld;
-    internal bool WantsCustomer => Current?.signal == HuishanStorySignal.CustomerConversation;
+    internal bool PausesWorld => view.PausesWorld || Performing;
+    internal bool WantsCustomer => Step == "first-customer";
 
     private HuishanStoryConfig.Task Current => index < chapter.Tasks.Length ? chapter.Tasks[index] : null;
 
     internal bool IsComplete(int row) => completed.Contains(chapter.Tasks[row].id);
+
+
+    private string Step => Current?.id;
+    internal Sprite GuestSprite => film.Actor("陆遥");
+    internal bool Performing => film != null && film.Playing;
+    private SummerProgress summer = new SummerProgress();
+    private HuishanSummerFilm film;
+
+    private void Awake()
+    {
+        film = gameObject.AddComponent<HuishanSummerFilm>();
+        film.Setup(view.StoryFont);
+    }
 
     internal void Restore(HuishanStoryProgress progress)
     {
@@ -58,90 +72,50 @@ public sealed class HuishanStoryDirector : MonoBehaviour
         if (progress?.completed != null)
             completed.UnionWith(progress.completed);
 
+        // 沿用开店教学的任务编号。旧档只要已见过第一位顾客，就用一封来信补上陆遥的委托。
+        summer = progress?.summer?.Copy() ?? new SummerProgress();
         index = 0;
-        SkipCompleted();
-        count = Current != null && progress != null && progress.activeId == Current.id
-            ? Mathf.Clamp(progress.count, 0, Target(Current) - 1)
-            : 0;
-        ReconcileRoster();
-        // 存档恢复只同步视图，加载已有进度不会显示成刚刚发生的更新。
+        while (Current != null && completed.Contains(Step)) index++;
+        count = 0;
         Changed?.Invoke(false);
     }
 
-    internal HuishanStoryProgress Capture()
+    internal HuishanStoryProgress Capture() => new HuishanStoryProgress
     {
-        var history = new List<string>();
-        // 写入顺序与日志一致，便于查看存档及排查进度。
-        foreach (var task in chapter.Tasks)
-        {
-            if (completed.Contains(task.id))
-                history.Add(task.id);
-        }
+        completed = new List<string>(completed), activeId = Step, count = count, summer = summer.Copy()
+    };
 
-        return new HuishanStoryProgress { completed = history, activeId = Current?.id, count = count };
-    }
+    internal void NotifyProgressChanged() => Changed?.Invoke(true);
+    internal static int Target(HuishanStoryConfig.Task task) => Mathf.Max(1, task.target);
 
-    internal void Observe(HuishanStorySignal signal)
+    private void Complete()
     {
-        if (Current == null || Current.signal != signal)
-            return;
-
-        count++;
-        if (count >= Target(Current))
-        {
-            CompleteCurrent();
-            ReconcileRoster();
-        }
-
+        if (Current == null) return;
+        completed.Add(Step);
+        do { index++; } while (Current != null && completed.Contains(Step));
+        count = 0;
         NotifyProgressChanged();
     }
 
-    internal void NotifyProgressChanged() => Changed?.Invoke(true);
-
     internal bool Converse(HuishanDialogueRole role, string name)
     {
-        var signal = role == HuishanDialogueRole.Customer
-            ? HuishanStorySignal.CustomerConversation : HuishanStorySignal.ApprenticeConversation;
-        var lines = Current?.signal == signal && Current.dialogue?.Length > 0
-            ? Current.dialogue : chapter.Greeting(role);
-        if (lines == null || lines.Length == 0)
-            return false;
-
-        // 关闭中途的对话不计任务，读完最后一句才发送交谈完成事件。
-        var activeTask = Current;
-        view.ShowDialogue(name, lines, () =>
+        if (Performing) return false;
+        if (role == HuishanDialogueRole.Customer && name == "陆遥" && WantsCustomer)
         {
-            if (ReferenceEquals(Current, activeTask))
-                Observe(signal);
-        });
-        return true;
-    }
-
-    internal static int Target(HuishanStoryConfig.Task task) => Mathf.Max(1, task.target);
-
-    internal bool ReconcileRoster()
-    {
-        // 老存档可能已经雇过学徒。进到招募目标时直接认领现有名单。
-        bool changed = false;
-        while (Current?.signal == HuishanStorySignal.Hire && shop.Business.Hired.Count >= Target(Current))
-        {
-            CompleteCurrent();
-            changed = true;
+            film.Play("intro", choice => film.Play(choice == 0 ? "photo" : "seat", _ =>
+            {
+                summer.met = true;
+                summer.askedPhoto = choice == 0;
+                Complete();
+                CheckStock();
+            }), "看看照片", "为什么靠过道？");
+            return true;
         }
-        return changed;
-    }
 
-    private void CompleteCurrent()
-    {
-        completed.Add(Current.id);
-        index++;
-        count = 0;
-        SkipCompleted();
-    }
-
-    private void SkipCompleted()
-    {
-        while (Current != null && completed.Contains(Current.id))
-            index++;
+        if (role == HuishanDialogueRole.Apprentice && PartnerStory(name)) return true;
+        var lines = chapter.Greeting(role);
+        if (lines == null || lines.Length == 0) return false;
+        view.ShowDialogue(name, lines, null);
+        return true;
     }
 }

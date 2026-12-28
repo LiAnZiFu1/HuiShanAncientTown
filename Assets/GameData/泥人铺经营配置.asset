@@ -56,6 +56,7 @@ MonoBehaviour:
   rareChance: 0.06
   apprenticeProfiles:
   - id: tang-xiaoman
+    introduction: "喜欢听客人聊家常。挑礼物前，总爱先问送给谁。"
     displayName: "\u5510\u5C0F\u6EE1"
     hirePrice: 12
     startingStamina: 1
@@ -63,6 +64,7 @@ MonoBehaviour:
     startingSpeech: 3
     checkoutSpeed: 0.22
   - id: xu-qiuhe
+    introduction: "画蚕猫时，喜欢在耳尖点一点红，让孩子认得自己的那只。"
     displayName: "\u8BB8\u79CB\u79BE"
     hirePrice: 14
     startingStamina: 1
@@ -70,6 +72,7 @@ MonoBehaviour:
     startingSpeech: 1
     checkoutSpeed: 0.07
   - id: shen-zhou
+    introduction: "熟悉古镇的小路。桥上人多时，常抄北横街的近道。"
     displayName: "\u6C88\u821F"
     hirePrice: 16
     startingStamina: 2
@@ -77,6 +80,7 @@ MonoBehaviour:
     startingSpeech: 2
     checkoutSpeed: 0.17
   - id: zhou-qiaoyun
+    introduction: "爱琢磨戏文人物的手势，连指尖的顶针也舍不得省。"
     displayName: "\u5468\u5DE7\u4E91"
     hirePrice: 18
     startingStamina: 1
@@ -84,6 +88,7 @@ MonoBehaviour:
     startingSpeech: 1
     checkoutSpeed: 0.05
   - id: gu-lansheng
+    introduction: "擅长招呼远道来的游客，装盒时总记得多垫一层。"
     displayName: "\u987E\u5170\u751F"
     hirePrice: 19
     startingStamina: 2
@@ -91,6 +96,7 @@ MonoBehaviour:
     startingSpeech: 3
     checkoutSpeed: 0.3
   - id: wu-atang
+    introduction: "搬坯又快又稳。教学时最耐心，常陪新人练习轻放泥坯。"
     displayName: "\u5434\u963F\u68E0"
     hirePrice: 22
     startingStamina: 3
@@ -99,4 +105,4 @@ MonoBehaviour:
     checkoutSpeed: 0.18
   refreshPrice: 3
   candidateCount: 3
-  apprenticeLimit: 2
+  apprenticeLimit: 6

@@ -84,18 +84,18 @@ internal sealed class HuishanSkillSystem
     internal float CraftReduction(HuishanCharacterSkills skills) => Tier(skills, HuishanSkill.Craft).craftSpeed;
     internal float SpeechBonus(HuishanCharacterSkills skills) => Tier(skills, HuishanSkill.Speech).salesBonus;
 
-    internal Vector2 QualityChances(HuishanCharacterSkills skills)
+    internal Vector2 QualityChances(HuishanCharacterSkills skills, Vector2 bonus = default)
     {
         var tier = Tier(skills, HuishanSkill.Craft);
-        return config.QualityChances(tier.fineBonus, tier.rareBonus);
+        return config.QualityChances(tier.fineBonus + bonus.x, tier.rareBonus + bonus.y);
     }
 
     internal float StepSeconds(HuishanCraftStep step, HuishanCharacterSkills operatorSkills) =>
         Mathf.Max(.1f, config.StepSeconds(step) * (1f - CraftReduction(operatorSkills)));
 
-    internal FigurineQuality RollQuality(float random, HuishanCharacterSkills painter)
+    internal FigurineQuality RollQuality(float random, HuishanCharacterSkills painter, Vector2 bonus = default)
     {
-        Vector2 chance = QualityChances(painter);
+        Vector2 chance = QualityChances(painter, bonus);
         if (random < chance.y)
             return FigurineQuality.Treasured;
 
@@ -126,8 +126,8 @@ internal sealed class HuishanSkillSystem
             Award(skills, HuishanSkill.Stamina, xp);
     }
 
-    internal bool RecordStep(HuishanCharacterSkills skills, HuishanCraftStep step) =>
-        Award(skills, HuishanSkill.Craft, config.StepExperience(step));
+    internal bool RecordStep(HuishanCharacterSkills skills, HuishanCraftStep step, int bonus = 0) =>
+        Award(skills, HuishanSkill.Craft, config.StepExperience(step) + bonus);
 
     internal bool RecordCashier(HuishanCharacterSkills skills) =>
         Award(skills, HuishanSkill.Speech, config.SaleExperience);

@@ -73,9 +73,10 @@ public sealed class HuishanInteractionHints : MonoBehaviour
         bool hasWork = Place(work);
         if (Place(talk) && hasWork && work.badgeRect.Overlaps(talk.badgeRect))
         {
-            // 工位和角色站得很近时，将角色提示稍微上移，两个键依然都能读清。
+            // 靠近画面上沿时，交谈提示改放在工位提示下方。
             var position = talk.badge.anchoredPosition;
-            position.y = Mathf.Min(work.badgeRect.yMax + 22f, canvasSpace.rect.yMax - 18f);
+            position.y = work.badgeRect.yMax + 22f;
+            if (position.y > canvasSpace.rect.yMax-18f) position.y = work.badgeRect.yMin-22f;
             talk.badge.anchoredPosition = position;
         }
     }

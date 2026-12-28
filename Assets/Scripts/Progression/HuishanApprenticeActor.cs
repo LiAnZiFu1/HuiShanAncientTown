@@ -10,6 +10,7 @@ public sealed class HuishanApprenticeActor : MonoBehaviour
     [SerializeField, Min(.1f)] private float walkSpeed = 3.6f;
 
     internal HuishanGameConfig.ApprenticeProfile Profile { get; private set; }
+    internal Vector2 RestPoint { get; private set; }
     internal Transform Hands => hands;
     internal HuishanCharacterSkills Skills { get; private set; }
     private HuishanSkillSystem progression;
@@ -19,11 +20,13 @@ public sealed class HuishanApprenticeActor : MonoBehaviour
     internal void Setup(HuishanGameConfig.ApprenticeProfile profile, HuishanCharacterSkills skills,
         HuishanSkillSystem skillSystem, Color tint)
     {
+        RestPoint = transform.position;
         Profile = profile;
         Skills = skills;
         progression = skillSystem;
         gameObject.name = $"学徒 · {profile.displayName}";
         uniform.color = tint;
+        HuishanWalker.Dress(transform,HuishanWalker.Portrait(profile.displayName));
     }
 
     internal bool WalkTo(Vector2 target, float delta)

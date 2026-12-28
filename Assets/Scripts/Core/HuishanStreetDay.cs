@@ -11,6 +11,7 @@ public sealed class HuishanStreetDay : MonoBehaviour
     [SerializeField] private HuishanStreetShop shop;
     [SerializeField] private HuishanUpperFloor upperFloor;
     [SerializeField] private HuishanSceneFade sceneFade;
+    [SerializeField] private HuishanDaylight daylight;
     [SerializeField] private HuishanSalesSummaryWindow summaryWindow;
     [SerializeField] private HuishanOutingRoute outingRoute;
     [SerializeField] private HuishanStoryDirector story;
@@ -26,6 +27,7 @@ public sealed class HuishanStreetDay : MonoBehaviour
     [SerializeField] private Button outingButton;
     [SerializeField] private Button finishSlotButton;
     [SerializeField, Min(1f)] private float workDurationSeconds = 45f;
+    [SerializeField, Min(1f)] private float outingDurationSeconds = 120f;
 
     internal const int LastSlot = 2;
     private static readonly string[] SlotNames = { "上午", "下午", "夜晚" };
@@ -60,8 +62,10 @@ public sealed class HuishanStreetDay : MonoBehaviour
     private int closingRevenue;
     private TMP_Text finishSlotCaption;
 
+    internal HuishanSupplies Supplies => shop.Supplies;
     internal int AvailableCash => shop.Cash;
-    internal bool CanManageStaff => !switching && !summaryWindow.IsOpen && !story.PausesWorld &&
+    internal bool CanManageStaff => CanUseUpstairs;
+    internal bool CanUseUpstairs => !switching && !summaryWindow.IsOpen && !story.PausesWorld &&
         (phase == Phase.Planning || phase == Phase.Resting || phase == Phase.Settlement);
     private bool WorkSlotRunning => phase == Phase.Sales || phase == Phase.Crafting || phase == Phase.Outing;
 
@@ -122,7 +126,6 @@ public sealed class HuishanStreetDay : MonoBehaviour
     private void RestoreProgress()
     {
         summaryWindow.CloseImmediately();
-        outingRoute.End();
         shop.SetTrading(false);
         HuishanDaySaveData checkpoint = saveFile.Load(out string message);
         if (checkpoint == null)
@@ -132,7 +135,7 @@ public sealed class HuishanStreetDay : MonoBehaviour
             return;
         }
 
-        // 日结恢复晚间结算，休息进货档恢复到对应时段。当天已经成交的账一起恢复。
+        // 日结恢复晚间结算，休息购物档恢复到对应时段。当天已经成交的账一起恢复。
         day = checkpoint.day;
         slot = checkpoint.slot;
         openedToday = checkpoint.opened;
@@ -141,7 +144,8 @@ public sealed class HuishanStreetDay : MonoBehaviour
         closingRevenue = checkpoint.closingRevenue;
         shop.RestoreLedger(checkpoint.warehouse, checkpoint.cash, checkpoint.specialProgress);
         shop.RestoreDailySales(checkpoint.sold, checkpoint.revenue);
-        shop.RestoreWorkpiece(checkpoint.workshopStep, checkpoint.workshopKind, checkpoint.workshopQuality);
+        shop.RestoreWork(checkpoint.work);
+        Supplies.Restore(checkpoint.supplies);
         shop.RestoreBusiness(checkpoint.playerSkills, checkpoint.staff);
         story.Restore(checkpoint.story);
 
@@ -176,12 +180,25 @@ public sealed class HuishanStreetDay : MonoBehaviour
 
     private void Update()
     {
-        if (switching || !WorkSlotRunning || shop.StoryPaused)
+        if (switching || shop.StoryPaused || summaryWindow.IsOpen) return;
+        story.SetTime(day, slot);
+        if (phase == Phase.Planning)
+        {
+            story.Planning(day);
+            return;
+        }
+        if (phase == Phase.Sales && slot == LastSlot && story.AtShow && shop.AtCounter)
+        {
+            story.TryCounter(day);
+            if (story.Performing) return;
+        }
+        if (!WorkSlotRunning)
             return;
 
         // 营业、制作和外出共用同一时段计时。跨地图的黑幕期间停表。
+        float length = phase == Phase.Outing ? outingDurationSeconds : workDurationSeconds;
         elapsed += Time.deltaTime;
-        if (elapsed >= workDurationSeconds)
+        if (elapsed >= length)
         {
             EndSlot();
             return;
@@ -189,10 +206,14 @@ public sealed class HuishanStreetDay : MonoBehaviour
 
         int start = SlotBoundaries[slot];
         int duration = SlotBoundaries[slot + 1] - start;
-        ShowClock(start + Mathf.FloorToInt(elapsed / workDurationSeconds * duration));
+        ShowClock(start + Mathf.FloorToInt(elapsed / length * duration));
 
-        if (phase == Phase.Outing && outingRoute.EnteredGate(shop.Position))
-            CrossOutingBoundary();
+        if (phase == Phase.Outing && shop.CanCrossOutingBoundary)
+        {
+            var passage = outingRoute.Area.PassageAt(shop.Position);
+            if (passage != null)
+                CrossOutingBoundary(passage);
+        }
     }
 
     private void OnPrimaryClick()
@@ -209,8 +230,8 @@ public sealed class HuishanStreetDay : MonoBehaviour
                     salesBeforeSlot = shop.SoldToday;
                     revenueBeforeSlot = shop.RevenueToday;
                     BeginWork(Phase.Sales);
-                    upperFloor.ShowStreet();
                     shop.SetTrading(true);
+                    upperFloor.ShowStreet();
                 });
                 break;
             case Phase.Resting:
@@ -253,7 +274,7 @@ public sealed class HuishanStreetDay : MonoBehaviour
 
     private void StartCrafting()
     {
-        if (switching || phase != Phase.Planning)
+        if (switching || story.Performing || phase != Phase.Planning)
             return;
 
         BeginTransition(() =>
@@ -262,45 +283,55 @@ public sealed class HuishanStreetDay : MonoBehaviour
                 return;
 
             BeginWork(Phase.Crafting);
-            upperFloor.ShowWorkshop();
             shop.EnterWorkshop(room);
+            upperFloor.ShowWorkshop();
         }, () => upperFloor.TryGetWorkshop(out _));
     }
 
     private void StartOuting()
     {
-        if (switching || phase != Phase.Planning)
+        if (switching || story.Performing || phase != Phase.Planning)
             return;
 
-        BeginTransition(() =>
+        if (!outingRoute.RequestStart())
         {
-            BeginWork(Phase.Outing);
-            outingRoute.Begin();
-            upperFloor.ShowOutingStreet();
-            shop.EnterOuting(outingRoute);
-        });
-    }
-
-    private void CrossOutingBoundary()
-    {
-        bool toTown = !outingRoute.InTown;
-        if (toTown && !outingRoute.RequestTown())
-        {
-            shop.ReportOuting("这条路暂时无法通行。");
+            saveStatus.text = "古镇场景暂时无法打开。";
             return;
         }
 
         BeginTransition(() =>
         {
-            Vector2 landing = outingRoute.SwitchMap(toTown);
-            if (toTown)
-                upperFloor.ShowOutingArea(outingRoute.Area);
-            else
-                upperFloor.ShowOutingStreet();
-            shop.MoveOnOuting(landing);
-            if (toTown)
-                story.Observe(HuishanStorySignal.TownVisit);
-        }, toTown ? outingRoute.TownReady : null, onFailure: () => shop.ReportOuting("场景仍在加载，请离开界碑后再试。"));
+            BeginWork(Phase.Outing);
+            shop.EnterOuting(outingRoute, outingRoute.Arrive());
+            upperFloor.ShowOutingArea(outingRoute.Area, shop);
+        }, outingRoute.DestinationReady, onFailure: () =>
+        {
+            outingRoute.CancelPending();
+            saveStatus.text = "古镇场景暂时无法打开。";
+        });
+    }
+
+    private void CrossOutingBoundary(HuishanOutingArea.Passage passage)
+    {
+        void ReturnToStreet()
+        {
+            outingRoute.CancelPending();
+            shop.MoveOnOuting(passage.Arrival);
+            shop.ReportOuting("这条街暂时无法进入，请稍后再试。");
+        }
+
+        if (!outingRoute.RequestPassage(passage))
+        {
+            ReturnToStreet();
+            return;
+        }
+
+        // 区域切换只移动玩家和镜头，当前外出时段和已经过的时间继续沿用。
+        BeginTransition(() =>
+        {
+            shop.MoveOnOuting(outingRoute.Arrive());
+            upperFloor.ShowOutingArea(outingRoute.Area, shop);
+        }, outingRoute.DestinationReady, onFailure: ReturnToStreet);
     }
 
     private void BeginWork(Phase work)
@@ -314,7 +345,7 @@ public sealed class HuishanStreetDay : MonoBehaviour
 
     private void StartRest()
     {
-        if (switching || phase != Phase.Planning)
+        if (switching || story.Performing || phase != Phase.Planning)
             return;
 
         if (slot == 0)
@@ -336,9 +367,11 @@ public sealed class HuishanStreetDay : MonoBehaviour
         {
             BeginTransition(() =>
             {
-                outingRoute.End();
+                bool wasOuting = phase == Phase.Outing;
                 shop.SetTrading(false);
                 CompleteSlot();
+                if (wasOuting)
+                    outingRoute.End();
             });
         }
     }
@@ -408,15 +441,15 @@ public sealed class HuishanStreetDay : MonoBehaviour
         if (!shop.Business.TryChange(action, id, role, shop.Cash, out int cost, out string message))
             return message;
 
-        shop.ChangeStaffCash(cost);
-        bool taskChanged = story.ReconcileRoster();
+        shop.SpendCash(cost);
+        bool taskChanged = action == StaffAction.Hire;
         HuishanSavePhase current = phase == Phase.Settlement ? HuishanSavePhase.Settlement : HuishanSavePhase.Planning;
         HuishanDaySaveData checkpoint = CaptureCheckpoint(current);
-        // 名单、岗位和费用写入同一存档。磁盘失败时恢复名单及现钱。
+        // 名单、岗位和费用写入同一存档。磁盘失败时恢复名单及余额。
         if (!saveFile.TrySave(checkpoint, out string error))
         {
             shop.Business.RestoreStaff(previous);
-            shop.ChangeStaffCash(-cost);
+            shop.SpendCash(-cost);
             story.Restore(previousStory);
             Debug.LogWarning($"学徒存档写入失败：{error}", this);
             return "存档失败，本次学徒操作已撤销。";
@@ -437,34 +470,42 @@ public sealed class HuishanStreetDay : MonoBehaviour
         return message;
     }
 
-    internal string PurchaseStock(FigurineKind kind, int price)
+    // 电脑商城只在休息时下单。备好或撤下消耗品也可以在二楼选择时段时完成。
+    internal string ChangeSupply(HuishanProduct item, bool buy)
     {
-        if (switching || summaryWindow.IsOpen || (phase != Phase.Resting && phase != Phase.Settlement))
-            return "选择休息活动后可以从二楼进货。";
+        if (!CanUseUpstairs || (buy && phase == Phase.Planning)) return "请在二楼休息时操作。";
+        if (buy && item.permanent && Supplies.Active(item)) return "已拥有，无需重复购买。";
+        if (buy && shop.Cash < item.price) return "余额不足。";
+        var previous = Supplies.Snapshot();
+        if (!Supplies.TryChange(item, buy)) return "商品状态已变化。";
+        int cost = buy ? item.price : 0;
+        shop.SpendCash(cost);
 
-        if (!shop.TryPurchaseStock(kind, price))
-            return "现钱不足，进货未完成。";
-
-        // 进货存档记录当前时段和整天的累计账。写入失败则同时退回钱和货。
-        bool resting = phase == Phase.Resting;
-        HuishanDaySaveData checkpoint = CaptureCheckpoint(resting ? HuishanSavePhase.Planning : HuishanSavePhase.Settlement);
-        if (resting)
-            checkpoint.slot = 1;
+        // 保留上午休息结束进入下午的规则。货款、道具和备好的状态必须一并保存。
+        var checkpoint = CaptureCheckpoint(phase == Phase.Settlement ? HuishanSavePhase.Settlement : HuishanSavePhase.Planning);
+        if (phase == Phase.Resting) checkpoint.slot = 1;
         if (!saveFile.TrySave(checkpoint, out string error))
         {
-            shop.RefundStockPurchase(kind, price);
-            Debug.LogWarning($"进货存档写入失败：{error}", this);
-            return "保存失败，本次进货已撤销。";
+            Supplies.Restore(previous);
+            shop.SpendCash(-cost);
+            Debug.LogWarning($"道具存档写入失败：{error}", this);
+            return "保存失败，操作已撤销。";
         }
 
-        if (!resting)
+        if (phase == Phase.Settlement)
         {
             settlement = checkpoint;
             saved = true;
+            primaryCaption.text = "睡觉";
         }
-
-        saveStatus.text = "进货已存档。";
-        return $"已进货 1 件普通{HuishanWarehouse.NameOf(kind)}。";
+        saveStatus.text = "道具已存档。";
+        shop.NotifyStaffChanged();
+        if (buy)
+        {
+            HuishanSound.Cue("木扣");
+            return item.permanent ? item.title + "已安装，永久生效。" : item.title + "已入库，可在仓库备好。";
+        }
+        return Supplies.Ready(item) ? $"已备好，下次{item.Period}时使用。" : "已撤下，数量不变。";
     }
 
     private HuishanDaySaveData CaptureCheckpoint(HuishanSavePhase checkpoint)
@@ -485,9 +526,8 @@ public sealed class HuishanStreetDay : MonoBehaviour
             cash = shop.Cash,
             warehouse = shop.SnapshotStock(),
             specialProgress = shop.SpecialProgress,
-            workshopStep = shop.WorkshopStep,
-            workshopKind = shop.WorkshopKind,
-            workshopQuality = shop.WorkshopQuality,
+            work = shop.SnapshotWork(),
+            supplies = Supplies.Snapshot(),
             playerSkills = shop.Business.PlayerSkills.Copy(),
             staff = shop.Business.CaptureStaff(),
             story = story.Capture()
@@ -523,7 +563,7 @@ public sealed class HuishanStreetDay : MonoBehaviour
         phase = Phase.Resting;
         ShowUpstairs(true);
         panelTitle.text = "二楼休息";
-        panelDetails.text = "可以购物或阅读。结束活动后进入下午。";
+        panelDetails.text = "可以逛电脑商城或阅读。结束活动后进入下午。";
         saveStatus.text = string.Empty;
         primaryCaption.text = "返回选择";
         restButton.gameObject.SetActive(false);
@@ -570,7 +610,7 @@ public sealed class HuishanStreetDay : MonoBehaviour
             nightly ? DailyTotal(settlement.sold, settlement.revenue) : string.Empty, message, saved);
     }
 
-    private static string DailyTotal(int units, int income) => $"全天累计  {units} 件    ·    {income} 文";
+    private static string DailyTotal(int units, int income) => $"全天累计  {units} 件    ·    {income} 元";
 
     private void ShowClock(int minute)
     {
@@ -581,6 +621,7 @@ public sealed class HuishanStreetDay : MonoBehaviour
         shownSlot = slot;
         shownMinute = minute;
         clockText.text = $"第 {day} 天 · {SlotNames[slot]} {FormatTime(minute)}";
+        daylight?.SetMinute(minute);
     }
 
     private static string FormatTime(int minute) => $"{minute / 60:00}:{minute % 60:00}";

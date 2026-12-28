@@ -1,0 +1,184 @@
+{
+  "items": [
+    {
+      "id": "flyer",
+      "title": "街口传单",
+      "price": 12,
+      "effect": "Entry",
+      "value": 20,
+      "permanent": false,
+      "description": "在街口派一叠传单，\n让更多游客走进店里。"
+    },
+    {
+      "id": "tea",
+      "title": "桂花茶包",
+      "price": 15,
+      "effect": "Buy",
+      "value": 15,
+      "permanent": false,
+      "description": "泡壶桂花茶招待看货的客人。"
+    },
+    {
+      "id": "clay",
+      "title": "醒泥剂",
+      "price": 10,
+      "effect": "Craft",
+      "value": 25,
+      "permanent": false,
+      "description": "提前调好泥料，\n师徒做活都更快。"
+    },
+    {
+      "id": "sign",
+      "title": "双面灯牌",
+      "price": 90,
+      "effect": "Entry",
+      "value": 8,
+      "permanent": true,
+      "description": "挂在门楣两侧，\n远处也能认出泥人铺。"
+    },
+    {
+      "id": "case",
+      "title": "暖光展柜",
+      "price": 120,
+      "effect": "Buy",
+      "value": 6,
+      "permanent": true,
+      "description": "给货架加一束暖光，\n衬出泥人的彩绘。"
+    },
+    {
+      "id": "tools",
+      "title": "竹制刀具",
+      "price": 80,
+      "effect": "Craft",
+      "value": 10,
+      "permanent": true,
+      "description": "换一套趁手的工具，\n师徒都能用。"
+    },
+    {
+      "id": "poster",
+      "title": "周末海报",
+      "price": 15,
+      "effect": "Traffic",
+      "value": 24,
+      "permanent": false,
+      "description": "提前在社区张贴海报，\n街上的客人来得更勤。"
+    },
+    {
+      "id": "bus",
+      "title": "团客预约",
+      "price": 105,
+      "effect": "Traffic",
+      "value": 12,
+      "permanent": true,
+      "description": "与附近的导游约好，\n给游客留一站看泥人。"
+    },
+    {
+      "id": "wrap",
+      "title": "花纸礼袋",
+      "price": 14,
+      "effect": "Price",
+      "value": 2,
+      "permanent": false,
+      "description": "给每件泥人配个礼袋，\n送人也体面。"
+    },
+    {
+      "id": "box",
+      "title": "定制礼盒",
+      "price": 150,
+      "effect": "Price",
+      "value": 1,
+      "permanent": true,
+      "description": "盒底印上泥人铺的落款，\n让客人带走一份纪念。"
+    },
+    {
+      "id": "roll",
+      "title": "小票纸卷",
+      "price": 8,
+      "effect": "Checkout",
+      "value": 30,
+      "permanent": false,
+      "description": "小票提前分好，\n忙起来也不用手写。"
+    },
+    {
+      "id": "scanner",
+      "title": "扫码收银机",
+      "price": 86,
+      "effect": "Checkout",
+      "value": 15,
+      "permanent": true,
+      "description": "换上扫码收银机，\n师徒都能快些结账。"
+    },
+    {
+      "id": "tag",
+      "title": "彩色价签",
+      "price": 9,
+      "effect": "Browse",
+      "value": 28,
+      "permanent": false,
+      "description": "款式和价格一目了然，\n客人挑选更快。"
+    },
+    {
+      "id": "lamp",
+      "title": "展架射灯",
+      "price": 95,
+      "effect": "Browse",
+      "value": 12,
+      "permanent": true,
+      "description": "一排小灯照亮货架，\n让客人看清泥人神态。"
+    },
+    {
+      "id": "color",
+      "title": "矿物颜料",
+      "price": 16,
+      "effect": "Fine",
+      "value": 16,
+      "permanent": false,
+      "description": "新调的颜色更匀，\n更容易画出精良品。"
+    },
+    {
+      "id": "palette",
+      "title": "白瓷调色盘",
+      "price": 98,
+      "effect": "Fine",
+      "value": 8,
+      "permanent": true,
+      "description": "白瓷衬底，\n更容易看出色差。"
+    },
+    {
+      "id": "gold",
+      "title": "描金粉",
+      "price": 24,
+      "effect": "Rare",
+      "value": 10,
+      "permanent": false,
+      "description": "给衣襟描一笔金线，\n珍品更容易出彩。"
+    },
+    {
+      "id": "brush",
+      "title": "勾线笔",
+      "price": 175,
+      "effect": "Rare",
+      "value": 5,
+      "permanent": true,
+      "description": "细笔勾勒眉眼，\n笔锋收放更自如。"
+    },
+    {
+      "id": "notes",
+      "title": "师傅批注",
+      "price": 13,
+      "effect": "Study",
+      "value": 2,
+      "permanent": false,
+      "description": "每道工序做完，\n都对照批注复盘。"
+    },
+    {
+      "id": "book",
+      "title": "工艺图谱",
+      "price": 128,
+      "effect": "Study",
+      "value": 1,
+      "permanent": true,
+      "description": "把示范图放在工作台旁，\n师徒都能随时查阅。"
+    }
+  ]
+}

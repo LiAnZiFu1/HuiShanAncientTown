@@ -28,6 +28,8 @@ internal sealed class HuishanDaySaveData
     public int cash;
     public List<HuishanFigurineStack> warehouse;
     public int specialProgress;
+    public List<HuishanWorkRecord> work;
+    public List<HuishanItemStack> supplies;
     // 旧存档缺省为 None。进度只记录下一道工序，在工位上的计时不写进存档。
     public HuishanCraftStep workshopStep;
     public FigurineKind workshopKind;
@@ -42,7 +44,7 @@ internal sealed class HuishanDaySaveData
 
 internal sealed class HuishanStreetSaveFile
 {
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
 
     private readonly string path;
 
@@ -153,6 +155,16 @@ internal sealed class HuishanStreetSaveFile
                         apprentice.skills = null;
                 }
             }
+            data.version = 5;
+        }
+
+        if (data.version == 5)
+        {
+            // 沿用旧档已完成的步骤与彩绘品质，不额外生成或出售泥人。
+            data.work = new List<HuishanWorkRecord>();
+            if (data.workshopStep != HuishanCraftStep.None)
+                data.work.Add(new HuishanWorkRecord { next = data.workshopStep, kind = data.workshopKind, quality = data.workshopQuality });
+            data.supplies = new List<HuishanItemStack>();
             data.version = CurrentVersion;
         }
 
@@ -162,9 +174,8 @@ internal sealed class HuishanStreetSaveFile
             && (!data.hasClosingSales || (data.phase == HuishanSavePhase.Settlement
                 && data.closingSold >= 0 && data.closingSold <= data.sold
                 && data.closingRevenue >= 0 && data.closingRevenue <= data.revenue))
-            && (uint)data.workshopStep <= (uint)HuishanCraftStep.Store
-            && (data.workshopStep != HuishanCraftStep.Store || (uint)data.workshopQuality < HuishanWarehouse.QualityCount)
-            && (data.workshopStep == HuishanCraftStep.None || (uint)data.workshopKind < HuishanWarehouse.CraftKindCount)
+            && data.work != null && data.work.TrueForAll(record => record != null && record.Valid)
+            && HuishanSupplies.Valid(data.supplies)
             && HuishanCharacterSkills.IsValid(data.playerSkills)
             && HuishanBusiness.IsValidStaff(data.staff)
             && HuishanStoryProgress.IsValid(data.story)

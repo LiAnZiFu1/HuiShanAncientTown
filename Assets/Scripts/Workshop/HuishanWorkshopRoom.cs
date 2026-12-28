@@ -70,6 +70,10 @@ public sealed class HuishanWorkshopRoom : MonoBehaviour
         return HuishanCraftStep.None;
     }
 
+    // 分别更新每道工序，学徒和主角的进度条互不覆盖。
+    internal void ShowStation(HuishanCraftStep step, bool active, float progress) =>
+        workstations[(int)step - 1].SetDisplay(active, progress);
+
     internal void ShowProgress(HuishanCraftStep next, float progress = 0f)
     {
         for (int index = 0; index < workstations.Length; index++)

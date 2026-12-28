@@ -56,6 +56,7 @@ MonoBehaviour:
   - {fileID: 21300000, guid: ffab0170e1c400c4d95bc72153e57b77, type: 3}
   - {fileID: 21300000, guid: 923830684d6321242abb93c768ba22b1, type: 3}
   - {fileID: 21300000, guid: 60b48dc6b9665f94ba5ce7bb7678366b, type: 3}
+  displaySize: 0.76
 --- !u!1 &4642812576931339431
 GameObject:
   m_ObjectHideFlags: 0
@@ -114,7 +115,7 @@ SpriteRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: f3f49b39d45a4b14184dce429bbf6efb, type: 2}
+  - {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -137,7 +138,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 24
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: 18a3ddbdb65eb6a449140c7a834fb834, type: 3}
+  m_Sprite: {fileID: 21300000, guid: beeedf1a08fdcda448eb7623601e96b1, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0

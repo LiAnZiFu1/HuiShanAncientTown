@@ -4,13 +4,15 @@ using UnityEngine;
 public sealed class HuishanStreetCrowd : MonoBehaviour
 {
     [SerializeField] private HuishanStreetShop shop;
+    private int outfitIndex;
+    private float untilNextPasser;
     [SerializeField] private GameObject visitorPrefab;
     [SerializeField] private Transform visitorRoot;
     [SerializeField] private Transform[] eastboundRoute;
     [SerializeField] private Transform[] westboundRoute;
     [SerializeField] private Transform[] eastboundEntrance;
     [SerializeField] private Transform[] westboundEntrance;
-    [SerializeField] private Transform shopAisle;
+    [SerializeField] private HuishanShopNavigation navigation;
     [SerializeField] private Transform queueEntrance;
     [SerializeField] private Transform[] shopExit;
     [SerializeField] private Transform[] queueSlots;
@@ -88,6 +90,7 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
         if (open)
         {
             untilNextVisitor = 0f;
+            untilNextPasser = spawnInterval * .5f;
             return;
         }
 
@@ -113,7 +116,15 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
         if (untilNextVisitor <= 0f)
         {
             SpawnVisitor();
-            untilNextVisitor = spawnInterval;
+            untilNextVisitor = spawnInterval * shop.Supplies.TrafficFactor;
+        }
+
+        // 两次原有顾客判定之间补一位只路过的游客，不改变进店、排队和消费概率。
+        untilNextPasser -= delta;
+        if (untilNextPasser <= 0f)
+        {
+            SpawnVisitor(true);
+            untilNextPasser = spawnInterval;
         }
 
         for (int i = visitors.Count - 1; i >= 0; i--)
@@ -130,17 +141,29 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
         }
     }
 
-    private void SpawnVisitor()
+    private void SpawnVisitor(bool passingOnly = false)
     {
-        eastbound = !eastbound;
-        Vector3[] street = eastbound ? eastStreet : westStreet;
-        bool storyGuest = shop.WaitsForStoryCustomer && !visitors.Exists(visitor => visitor.storyGuest);
-        bool enters = shoppersInStore < shoppingCapacity && (storyGuest || Random.Range(0, 100) < enterChance);
+        if (!passingOnly) eastbound = !eastbound;
+        bool goesEast = passingOnly ? !eastbound : eastbound;
+        Vector3[] street = goesEast ? eastStreet : westStreet;
+        bool storyGuest = !passingOnly && shop.WaitsForStoryCustomer && !visitors.Exists(visitor => visitor.storyGuest);
+        bool enters = !passingOnly && shoppersInStore < shoppingCapacity && (storyGuest || Random.Range(0, 100) < Mathf.Min(100, enterChance + shop.Supplies.EntryBonus));
         GameObject figure = Instantiate(visitorPrefab, street[0], Quaternion.identity, visitorRoot);
         figure.name = enters ? "准备进店的顾客" : "街道路人";
         figure.GetComponent<SpriteRenderer>().color = enters
             ? new Color32(153, 84, 64, 255) : new Color32(88, 109, 126, 255);
 
+        if (storyGuest && enters)
+        {
+            figure.name = "陆遥";
+            var look = figure.GetComponent<SpriteRenderer>();
+            var size = look.bounds.size.y;
+            look.sprite = shop.GuestSprite;
+            look.color = Color.white;
+            if (size > .1f) figure.transform.localScale *= size / look.bounds.size.y;
+        }
+
+        HuishanWalker.Dress(figure.transform,storyGuest && enters ? 10 : HuishanWalker.VisitorStyle(outfitIndex++),true);
         var visitor = new Visitor
         {
             figure = figure.transform,
@@ -201,13 +224,13 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
             case Motion.ApproachingShelf:
                 visitor.figure.name = "正在挑选泥人的顾客";
                 visitor.motion = Motion.Browsing;
-                visitor.wait = Random.Range(browseSeconds.x, browseSeconds.y);
+                visitor.wait = Random.Range(browseSeconds.x, browseSeconds.y) * shop.Supplies.BrowseFactor;
                 visitor.hesitation?.SetActive(true);
                 break;
             case Motion.ApproachingCheckout:
                 visitor.figure.name = "等候结账的顾客";
                 visitor.motion = Motion.Queued;
-                visitor.wait = checkoutSeconds;
+                visitor.wait = checkoutSeconds * shop.Supplies.CheckoutFactor;
                 queue.Add(visitor);
                 break;
             default:
@@ -215,6 +238,9 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
         }
         return false;
     }
+
+    internal bool IsStoryGuest(Transform figure) =>
+        visitors.Exists(v => v.figure == figure && v.storyGuest);
 
     internal Transform NearbyCustomer(Vector2 point, float radiusSquared)
     {
@@ -247,7 +273,11 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
         visitor.decided = false;
         visitor.figure.name = "前往货架的顾客";
         visitor.hesitation?.SetActive(false);
-        Follow(visitor, Motion.ApproachingShelf, ViaAisle(visitor.figure.position, target.BrowsePoint));
+        var route = navigation.BuildPath(visitor.figure.position, target.BrowsePoint);
+        if (route.Length == 0)
+            Leave(visitor, false);
+        else
+            Follow(visitor, Motion.ApproachingShelf, route);
     }
 
     private bool IsShelfFree(HuishanShopShelf shelf)
@@ -285,7 +315,7 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
 
         if (!visitor.decided)
         {
-            float chance = purchaseChance + (visitor.guide == null ? 0f : guidePurchaseBonus);
+            float chance = purchaseChance + shop.Supplies.BuyBonus + (visitor.guide == null ? 0f : guidePurchaseBonus);
             if (Random.value > chance)
             {
                 Leave(visitor, false);
@@ -295,7 +325,17 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
         }
 
         // 取货即占一个结账名额。走向柜台的人也计入容量，顾客不会挤出队位。
-        if (checkoutClaims >= QueueCapacity || !shop.TryReserve(visitor.shelf, out visitor.quality))
+        if (checkoutClaims >= QueueCapacity)
+            return;
+
+        var route = navigation.BuildPath(visitor.figure.position, queueEntrance.position);
+        if (route.Length == 0)
+        {
+            Leave(visitor, false);
+            return;
+        }
+
+        if (!shop.TryReserve(visitor.shelf, out visitor.quality))
             return;
 
         checkoutClaims++;
@@ -303,7 +343,7 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
         visitor.hesitation?.SetActive(false);
         visitor.heldItem.GetComponent<SpriteRenderer>().color = HuishanShopShelf.StockColor(visitor.quality);
         visitor.heldItem.SetActive(true);
-        Follow(visitor, Motion.ApproachingCheckout, ViaAisle(visitor.figure.position, queueEntrance.position));
+        Follow(visitor, Motion.ApproachingCheckout, route);
     }
 
     private void AdvanceQueue(Visitor visitor, float distance, float delta)
@@ -355,17 +395,12 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
     {
         visitor.figure.name = bought ? "买完泥人离店的顾客" : "空手离店的顾客";
         visitor.hesitation?.SetActive(false);
-        var path = new Vector3[shopExit.Length + 1];
-        path[0] = new Vector2(visitor.figure.position.x, shopAisle.position.y);
-        for (int i = 0; i < shopExit.Length; i++)
-            path[i + 1] = shopExit[i].position;
+        var firstLeg = navigation.BuildPath(visitor.figure.position, shopExit[0].position);
+        var path = new Vector3[firstLeg.Length + shopExit.Length - 1];
+        firstLeg.CopyTo(path, 0);
+        for (int i = 1; i < shopExit.Length; i++)
+            path[firstLeg.Length + i - 1] = shopExit[i].position;
         Follow(visitor, Motion.Leaving, path);
-    }
-
-    private Vector3[] ViaAisle(Vector2 from, Vector2 to)
-    {
-        float aisle = shopAisle.position.y;
-        return new Vector3[] { new Vector2(from.x, aisle), new Vector2(to.x, aisle), to };
     }
 
     private static Vector3[] Positions(Transform[] markers)

@@ -21,6 +21,7 @@ public sealed class HuishanGameConfig : ScriptableObject
         [Tooltip("读档以此编号匹配学徒。发布后保留现有编号。")]
         public string id;
         public string displayName;
+        [TextArea(2, 3)] public string introduction;
         [Min(0)] public int hirePrice;
         [Min(1)] public int startingStamina = 1;
         [Min(1)] public int startingCraft = 1;
@@ -51,7 +52,7 @@ public sealed class HuishanGameConfig : ScriptableObject
     [SerializeField] private ApprenticeProfile[] apprenticeProfiles = Array.Empty<ApprenticeProfile>();
     [SerializeField, Min(0)] private int refreshPrice = 3;
     [SerializeField, Range(1, 3)] private int candidateCount = 3;
-    [SerializeField, Range(1, 2)] private int apprenticeLimit = 2;
+    [SerializeField, Range(1, 6)] private int apprenticeLimit = 6;
 
     internal SkillTier[] SkillTiers => skillTiers;
     internal ApprenticeProfile[] ApprenticeProfiles => apprenticeProfiles;

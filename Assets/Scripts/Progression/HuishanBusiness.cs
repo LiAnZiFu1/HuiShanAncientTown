@@ -125,7 +125,7 @@ internal sealed class HuishanBusiness
 
                 if (cash < config.RefreshPrice)
                 {
-                    message = "现钱不足，无法刷新候选。";
+                    message = "余额不足，无法刷新候选。";
                     return false;
                 }
 
@@ -143,7 +143,7 @@ internal sealed class HuishanBusiness
 
                 if (cash < profile.hirePrice)
                 {
-                    message = "现钱不足，无法雇佣这名学徒。";
+                    message = "余额不足，无法雇佣这名学徒。";
                     return false;
                 }
 

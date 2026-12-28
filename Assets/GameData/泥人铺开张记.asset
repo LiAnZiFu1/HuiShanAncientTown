@@ -12,60 +12,90 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b5762f5dc3e358249a4321ff72be8206, type: 3}
   m_Name: "\u6CE5\u4EBA\u94FA\u5F00\u5F20\u8BB0"
   m_EditorClassIdentifier: Assembly-CSharp::HuishanStoryConfig
-  chapterTitle: "\u6CE5\u4EBA\u94FA\u5F00\u5F20\u8BB0"
+  chapterTitle: "等我收了摊"
   tasks:
   - id: first-customer
-    title: "\u95E8\u524D\u6765\u5BA2"
-    description: "\u6CE5\u4EBA\u94FA\u521A\u5F00\u95E8\uFF0C\u6709\u4F4D\u6765\u5BA2\u505C\u5728\u5E97\u91CC\uFF0C\u60F3\u95EE\u95EE\u94FA\u91CC\u505A\u4E9B\u4EC0\u4E48\u3002"
-    objective: "\u9009\u62E9\u5F00\u5F20\u9500\u552E\u3002\u9760\u8FD1\u7B49\u5019\u62DB\u547C\u7684\u987E\u5BA2\u6309 E\uFF0C\u5B8C\u6210\u4E00\u6B21\u5BF9\u8BDD\u3002"
+    title: "空椅子"
+    description: "2026 年暑假。第一次独自看店，一个背琴盒的女孩推开了门。"
+    objective: "开张后等陆遥进门，走近按 E。"
     signal: 0
     target: 1
-    dialogue:
-    - playerSpeaks: 0
-      text: "\u6211\u8DEF\u8FC7\u65F6\u770B\u89C1\u4F60\u4EEC\u5F00\u95E8\u4E86\u3002\u94FA\u91CC\u6709\u53EF\u4EE5\u5E26\u56DE\u5BB6\u7684\u6CE5\u4EBA\u5417\uFF1F"
-    - playerSpeaks: 1
-      text: "\u6211\u5148\u505A\u4E00\u4EF6\u6837\u54C1\u3002\u505A\u5B8C\u6446\u4E0A\u8D27\u67B6\uFF0C\u518D\u8BF7\u60A8\u6765\u6311\u3002"
-    - playerSpeaks: 0
-      text: "\u597D\u3002\u6211\u60F3\u6311\u4E00\u4EF6\u5E26\u56DE\u5BB6\uFF0C\u6446\u5728\u4E66\u6848\u4E0A\u3002"
+    dialogue: []
   - id: make-a-sample
-    title: "\u505A\u51FA\u6837\u54C1"
-    description: "\u6765\u5BA2\u5728\u7B49\u6837\u54C1\u3002\u5148\u505A\u4E00\u4EF6\u80FD\u6446\u4E0A\u8D27\u67B6\u7684\u60E0\u5C71\u6CE5\u4EBA\u3002"
-    objective: "\u5728\u4F5C\u574A\u5907\u6CE5\u3001\u5236\u576F\u3001\u5F69\u7ED8\uFF0C\u628A\u4EFB\u610F\u6210\u54C1\u9001\u5230\u5165\u5E93\u53F0\u3002"
-    signal: 1
+    title: "阿福开张"
+    description: "程乐想带一批伴手礼去映月里试卖。"
+    objective: "制作一只大阿福，备泥、制坯、彩绘后送去入库。已有库存可用。"
+    signal: 0
     target: 1
     dialogue: []
   - id: first-sale
-    title: "\u7B2C\u4E00\u7B14\u4E70\u5356"
-    description: "\u6837\u54C1\u5DF2\u7ECF\u5165\u5E93\u3002\u5F00\u95E8\u63A5\u5BA2\u65F6\uFF0C\u8BB0\u5F97\u5230\u67DC\u53F0\u540E\u65B9\u503C\u5B88\u3002"
-    objective: "\u5F00\u5F20\u540E\u5B88\u5728\u6536\u94F6\u4F4D\uFF0C\u6216\u5B89\u6392\u9500\u552E\u5B66\u5F92\u503C\u5B88\uFF0C\u5356\u51FA\u4E00\u4EF6\u6CE5\u4EBA\u3002"
-    signal: 2
+    title: "第一笔买卖"
+    description: "开张，让客人亲手挑一件喜欢的泥人。"
+    objective: "在收银位值守，或让销售学徒结账。卖出一件任意泥人。"
+    signal: 0
     target: 1
     dialogue: []
-  - id: hire-help
-    title: "\u8BF7\u4E2A\u5E2E\u624B"
-    description: "\u94FA\u91CC\u65E2\u8981\u63A5\u5BA2\u53C8\u8981\u505A\u6CE5\u4EBA\uFF0C\u627E\u4E2A\u5E2E\u624B\uFF0C\u80FD\u628A\u8FD9\u4E9B\u6D3B\u5206\u5F00\u505A\u3002"
-    objective: "\u6253\u5F00\u5E95\u680F\u65C1\u7684\u5B66\u5F92\u754C\u9762\u5E76\u96C7\u4F63\u4E00\u4EBA\u3002\u53EF\u7EE7\u7EED\u552E\u5356\u6CE5\u4EBA\u7B79\u5230\u5DE5\u94B1\u3002"
-    signal: 3
+  - id: trial
+    title: "阿福上船"
+    description: "程乐发来市集消息。接下来的阿福，是留店试销，还是凑齐四件寄售？"
+    objective: "回二楼看程乐的消息。"
+    signal: 0
     target: 1
     dialogue: []
-  - id: talk-to-apprentice
-    title: "\u5206\u5934\u505A\u4E8B"
-    description: "\u628A\u67DC\u53F0\u548C\u4F5C\u574A\u7684\u5B89\u6392\u540C\u5B66\u5F92\u8BF4\u6E05\u695A\uFF0C\u542C\u542C\u4ED6\u4EEC\u613F\u610F\u600E\u4E48\u5E2E\u5FD9\u3002"
-    objective: "\u7ED9\u5B66\u5F92\u5206\u914D\u5C97\u4F4D\uFF0C\u5728\u4E00\u697C\u6216\u4F5C\u574A\u4E0E\u4ED6\u4EEC\u4EA4\u8C08\u3002\u9760\u8FD1\u6309 E\uFF0C\u5DE5\u4F4D\u65C1\u6309 F\u3002"
-    signal: 4
+  - id: bridge
+    title: "扇架挪了一寸"
+    description: "陆遥说妈妈在桥边卖团扇。天黑了，过去看看。"
+    objective: "夜晚外出，从泥人铺向画面下方走，上宝善桥，走到桥心。"
+    signal: 0
     target: 1
-    dialogue:
-    - playerSpeaks: 0
-      text: "\u5E08\u5085\uFF0C\u67DC\u53F0\u6709\u4EBA\u7B49\u7740\u7684\u65F6\u5019\u6211\u80FD\u5E2E\u5FD9\u6536\u94F6\u3002\u5728\u4F5C\u574A\u6211\u4E5F\u80FD\u642C\u6CE5\u576F\u3002"
-    - playerSpeaks: 1
-      text: "\u597D\u3002\u67DC\u53F0\u5FD9\u65F6\u5148\u62DB\u547C\u987E\u5BA2\uFF0C\u4F5C\u574A\u6709\u653E\u5728\u53F0\u4E0A\u7684\u534A\u6210\u54C1\uFF0C\u5C31\u63A5\u7740\u505A\u3002"
-    - playerSpeaks: 0
-      text: "\u6211\u8BB0\u4E0B\u4E86\u3002\u4F60\u6709\u7A7A\u4E5F\u53BB\u7960\u5802\u524D\u8857\u770B\u770B\uFF0C\u8BF4\u4E0D\u5B9A\u80FD\u627E\u5230\u4E0B\u56DE\u60F3\u634F\u7684\u6837\u5B50\u3002"
-  - id: visit-the-lane
-    title: "\u53BB\u7960\u5802\u524D\u8857"
-    description: "\u8D81\u7740\u6709\u7A7A\u53BB\u7960\u5802\u524D\u8857\u8D70\u4E00\u8D70\uFF0C\u7ED9\u4E0B\u4E00\u4EF6\u6CE5\u4EBA\u627E\u4E2A\u9898\u6750\u3002"
-    objective: "\u9009\u62E9\u5916\u51FA\u63A2\u7D22\uFF0C\u4ECE\u6CE5\u4EBA\u94FA\u524D\u8857\u5411\u4E1C\u8D70\u8FC7\u754C\u7891\uFF0C\u8FDB\u5165\u7960\u5802\u524D\u8857\u3002"
-    signal: 5
+    dialogue: []
+  - id: sun
+    title: "一盒泥手"
+    description: "只凭一张正脸照，怎么捏出一个人在听琴？"
+    objective: "到西岸茶楼门前找孙师傅。过桥后沿大街向左，靠近按 E。"
+    signal: 0
+    target: 1
+    dialogue: []
+  - id: cat
+    title: "书桌上的蚕猫"
+    description: "孙师傅想给孙女送一只蚕猫。过去养蚕的人家，也把它放在蚕匾旁。"
+    objective: "制作一只蚕猫，再去西岸茶楼找孙师傅交付。"
+    signal: 0
+    target: 1
+    dialogue: []
+  - id: clues
+    title: "两短一长"
+    description: "两个约见可以分开完成。先去园里或先听琴都行。"
+    objective: "白天找园中的陆遥；夜晚去阿炳广场听排练，再往右去映月里。"
+    signal: 0
+    target: 1
+    dialogue: []
+  - id: pair
+    title: "一张琴凳"
+    description: "给陆遥做双人定制。此件单独装盒，绝不会上架。"
+    objective: "在作坊完成一件手捏戏文，入库后回二楼看样。"
+    signal: 0
+    target: 1
+    dialogue: []
+  - id: orders
+    title: "两张订单"
+    description: "礼物有了模样。演出夜，市集也想请你来补货。"
+    objective: "在二楼选定造型，安排补货和交件。"
+    signal: 0
+    target: 1
+    dialogue: []
+  - id: show
+    title: "等我收了摊"
+    description: "听，广场那头开始试音了。"
+    objective: "夜晚开张值守，或夜晚外出去广场。错过了还可以等下一场。"
+    signal: 0
+    target: 1
+    dialogue: []
+  - id: after
+    title: "轮到你了"
+    description: "礼物已经送到了。店里的空橱窗该放什么？"
+    objective: "演出后睡一觉，次日回到二楼收回信。"
+    signal: 0
     target: 1
     dialogue: []
   customerGreetings:

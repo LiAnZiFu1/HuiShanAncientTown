@@ -12,6 +12,15 @@ public sealed class HuishanWarehouseSlot : MonoBehaviour
 
     internal Button Button => button;
 
+    internal void ShowSupply(HuishanProduct item, int count, bool ready, bool selected)
+    {
+        icon.sprite = HuishanProductIcons.Get(item.id);
+        qualityLabel.text = item.permanent ? "永久" : ready ? "备好" : "单次";
+        qualityLabel.color = ready || item.permanent ? new Color32(167,221,169,255) : new Color32(255,208,116,255);
+        countLabel.text = count.ToString();
+        selectionBorder.enabled = selected;
+    }
+
     internal void Show(HuishanFigurineStack stack, Sprite figurine, Color qualityColor, bool selected)
     {
         // 泥人图案按种类显示，品质用文字与颜色区分，数量始终贴在槽位右下侧。

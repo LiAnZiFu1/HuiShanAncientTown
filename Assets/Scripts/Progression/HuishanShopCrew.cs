@@ -7,12 +7,15 @@ public sealed class HuishanShopCrew : MonoBehaviour
     {
         internal Transform customer;
         internal bool pitching;
+        internal Vector2 destination;
+        internal Vector3[] path;
+        internal int waypoint;
     }
 
     [SerializeField] private HuishanApprenticeActor actorPrefab;
     [SerializeField] private Transform[] cashierRoute;
     [SerializeField] private Transform guideStandby;
-    [SerializeField] private Transform guideAisle;
+    [SerializeField] private HuishanShopNavigation navigation;
     [SerializeField] private SpriteRenderer staffedMark;
     [SerializeField] private Color cashierColor = new Color32(119, 147, 119, 255);
     [SerializeField] private Color helperColor = new Color32(155, 92, 119, 255);
@@ -35,6 +38,10 @@ public sealed class HuishanShopCrew : MonoBehaviour
         }
     }
 
+    // 候客位置按两排错开，六人同岗也不会挤在柜台旁。
+    private Vector3 Standby(int index) => guideStandby.position +
+        new Vector3((index%3-1)*1.2f, -(index/3)*1.38f, 0);
+
     internal void Begin(HuishanBusiness business, ApprenticeRole role, Transform workshopSpawn = null)
     {
         Clear();
@@ -45,8 +52,8 @@ public sealed class HuishanShopCrew : MonoBehaviour
 
             int index = actors.Count;
             Vector3 spawn = workshopSpawn == null
-                ? (index == 0 ? cashierRoute[0].position : guideStandby.position + Vector3.left * ((index - 1) * .45f))
-                : workshopSpawn.position + Vector3.right * (1f + index * .82f);
+                ? (index == 0 ? cashierRoute[0].position : Standby(index))
+                : workshopSpawn.position + new Vector3(1.25f+index%3*1.28f,-(index/3)*1.4f,0);
             var actor = Instantiate(actorPrefab, spawn, Quaternion.identity, transform);
             actor.Setup(business.Profile(record.id), record.skills, business.SkillSystem,
                 index == 0 ? cashierColor : helperColor);
@@ -73,7 +80,6 @@ public sealed class HuishanShopCrew : MonoBehaviour
     internal void TickSales(HuishanStreetCrowd crowd, bool playerAtRegister, float delta)
     {
         bool waiting = crowd.QueueCount > 0;
-        float aisle = guideAisle.position.y;
         claimed.Clear();
         for (int index = 0; index < actors.Count; index++)
         {
@@ -86,7 +92,7 @@ public sealed class HuishanShopCrew : MonoBehaviour
             {
                 claimed.Add(customer);
                 job.customer = customer;
-                bool arrived = WalkAlongAisle(actor, destination, aisle, delta);
+                bool arrived = WalkSalesRoute(actor, job, destination, delta);
                 job.pitching = arrived && browsing && ((Vector2)(customer.position - actor.transform.position)).sqrMagnitude <= .45f;
                 actor.ShowTask(job.pitching ? "推荐泥人" : arrived ? "等候顾客" : "前往招呼");
                 continue;
@@ -96,16 +102,36 @@ public sealed class HuishanShopCrew : MonoBehaviour
             job.pitching = false;
             if (index == 0 && !playerAtRegister)
             {
-                bool arrived = WalkAlongAisle(actor, cashierRoute[^1].position, aisle, delta);
+                bool arrived = WalkSalesRoute(actor, job, cashierRoute[^1].position, delta);
                 actor.ShowTask(!arrived ? "走向柜台" : waiting ? "收银" : "柜台待客");
             }
             else
             {
-                Vector2 standby = guideStandby.position + Vector3.left * (index * .45f);
-                WalkAlongAisle(actor, standby, aisle, delta);
+                Vector2 standby = Standby(index);
+                WalkSalesRoute(actor, job, standby, delta);
                 actor.ShowTask("候客");
             }
         }
+    }
+
+    private bool WalkSalesRoute(HuishanApprenticeActor actor, SalesJob job, Vector2 target, float delta)
+    {
+        // 顾客换位或需要补柜台时才重新规划，正常行走继续使用已有路线。
+        if (job.path == null || job.destination != target)
+        {
+            job.path = navigation.BuildPath(actor.transform.position, target);
+            job.destination = target;
+            job.waypoint = 0;
+        }
+
+        if (job.path.Length == 0)
+            return false;
+        if (job.waypoint == job.path.Length)
+            return true;
+
+        if (actor.WalkTo(job.path[job.waypoint], delta))
+            job.waypoint++;
+        return job.waypoint == job.path.Length;
     }
 
     internal HuishanApprenticeActor GuideFor(Transform customer)

@@ -44,10 +44,13 @@ public sealed class HuishanNoticeQueue : MonoBehaviour
         Enqueue(new Notice(special ? "特殊奖励入库" : "泥人已入库", name, "+1 件", special ? incomeColor : craftColor));
 
     internal void Income(string sale, int value) =>
-        Enqueue(new Notice("营业收入", sale, $"+{value} 文", incomeColor));
+        Enqueue(new Notice("营业收入", sale, $"+{value} 元", incomeColor));
 
     internal void LevelUp(string detail) =>
         Enqueue(new Notice("技能提升", detail, string.Empty, levelColor));
+
+    internal void SupplyUsed(HuishanProduct item) =>
+        Enqueue(new Notice(item.title + "生效", item.Effect, "-1 件", craftColor));
 
     internal void Outing(string detail) =>
         Enqueue(new Notice("外出探索", detail, string.Empty, craftColor));

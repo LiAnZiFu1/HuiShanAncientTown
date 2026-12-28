@@ -3,7 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-public sealed class HuishanFigurineMenu : MonoBehaviour
+public sealed partial class HuishanFigurineMenu : MonoBehaviour
 {
     [SerializeField] private HuishanStreetShop shop;
     [SerializeField] private HuishanSceneFade sceneFade;
@@ -12,7 +12,7 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
     [SerializeField] private GameObject stockPanel;
     [SerializeField] private GameObject settingsPanel;
     [SerializeField] private TMP_Text craftProgressText;
-    [SerializeField] private Button[] recipes;
+    private HuishanRecipeCards recipeCards;
 
     [Header("底栏")]
     [SerializeField] private Button warehouseButton;
@@ -36,10 +36,8 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
     [SerializeField] private Button fadeSpeedButton;
     [SerializeField] private TMP_Text fadeSpeedLabel;
 
-    [Header("地标说明")]
-    [SerializeField] private GameObject landmarkPanel;
-    [SerializeField] private TMP_Text landmarkTitle;
-    [SerializeField] private TMP_Text landmarkDescription;
+    [Header("古镇地图")]
+    [SerializeField] private GameObject townMapPanel;
 
     private const string VolumeKey = "Huishan.Settings.Volume";
     private const string FastFadeKey = "Huishan.Settings.FastFade";
@@ -59,8 +57,9 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
     private bool fastFade;
 
 
+    internal Sprite FigureIcon(int index) => figurineIcons[index];
     public bool IsOpen => motion.IsVisible;
-    internal bool IsReadingLandmark => landmarkPanel.activeInHierarchy;
+    internal bool IsTownMapOpen => townMapPanel != null && townMapPanel.activeInHierarchy;
     internal bool IsShowing(GameObject panel) => motion.IsShowing(panel);
     internal bool IsPanelReady(GameObject panel) => motion.IsReady(panel);
 
@@ -68,17 +67,11 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
     {
         recipeWindow.SetActive(false);
         stockPanel.SetActive(false);
+        BuildSupplyTabs();
         settingsPanel.SetActive(false);
-        landmarkPanel.SetActive(false);
         motion.DismissRequested += Close;
         warehouseButton.onClick.AddListener(() => TogglePanel(stockPanel));
         settingsButton.onClick.AddListener(() => TogglePanel(settingsPanel));
-
-        for (int index = 0; index < recipes.Length; index++)
-        {
-            var kind = (FigurineKind)index;
-            recipes[index].onClick.AddListener(() => shop.BeginCraft(kind));
-        }
 
         for (int index = 0; index < categoryButtons.Length; index++)
         {
@@ -101,18 +94,20 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
         fadeSpeedButton.onClick.AddListener(ToggleFadeSpeed);
     }
 
-    internal void OpenLandmark(string title, string description)
-    {
-        landmarkTitle.text = title;
-        landmarkDescription.text = description;
-        ShowPanel(landmarkPanel);
-    }
-
     public void OpenRecipes()
     {
-        craftProgressText.text =
-            $"选好泥人后，用 E 取件、搬运、加工和入库。\n金彩阿福进度  {shop.SpecialProgress}/{HuishanWarehouse.CraftsPerSpecial}";
+        recipeCards ??= new HuishanRecipeCards(recipeWindow,craftProgressText.font,shop,figurineIcons);
+        recipeCards.Refresh();
         ShowPanel(recipeWindow);
+    }
+
+    private void OnEnable() => shop.BusinessChanged += RefreshRecipes;
+    private void OnDisable() => shop.BusinessChanged -= RefreshRecipes;
+
+    private void RefreshRecipes()
+    {
+        // 菜单打开时学徒仍可入库，数字和金彩阿福进度随之刷新。
+        if (motion.IsShowing(recipeWindow)) recipeCards?.Refresh();
     }
 
     public void OpenWarehouse()
@@ -172,6 +167,13 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
         if (!motion.IsShowing(stockPanel))
             return;
 
+        RefreshTabs();
+        if (section != 0)
+        {
+            RefreshSupplies();
+            return;
+        }
+
         // 仅读取实际库存快照。货号由种类和品质决定，货格移动后仍能保持选中。
         shown.Clear();
         int units = 0;
@@ -184,7 +186,7 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
             units += stack.count;
         }
 
-        stockHint.text = $"显示 {units} 件 / 仓库共 {shop.Stock} 件";
+        stockHint.text = $"泥人 {units} / {shop.Stock} 件";
         emptyHint.text = shop.Stock == 0 ? "仓库里还没有泥人。" : "这一类还没有库存。";
         emptyHint.gameObject.SetActive(shown.Count == 0);
         for (int index = 0; index < categoryButtons.Length; index++)
@@ -201,6 +203,15 @@ public sealed class HuishanFigurineMenu : MonoBehaviour
 
     private void SelectSlot(int index)
     {
+        if (section != 0)
+        {
+            if (index < goods.Count)
+            {
+                chosen = goods[index].id;
+                RefreshSupplies();
+            }
+            return;
+        }
         if (index < shown.Count)
             RenderItems(shown[index]);
     }
