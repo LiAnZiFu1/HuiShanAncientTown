@@ -46,8 +46,11 @@ public sealed class HuishanNoticeQueue : MonoBehaviour
     internal void Income(string sale, int value) =>
         Enqueue(new Notice("营业收入", sale, $"+{value} 元", incomeColor));
 
-    internal void LevelUp(string detail) =>
+    internal void LevelUp(string detail)
+    {
+        HuishanSound.Cue("答对", .41f, 1.2f);
         Enqueue(new Notice("技能提升", detail, string.Empty, levelColor));
+    }
 
     internal void SupplyUsed(HuishanProduct item) =>
         Enqueue(new Notice(item.title + "生效", item.Effect, "-1 件", craftColor));

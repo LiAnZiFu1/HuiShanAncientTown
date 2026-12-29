@@ -17,7 +17,7 @@ internal sealed class HuishanPanelKit : HuishanShopWidgets, IDisposable
 
     internal HuishanPanelKit(TMP_FontAsset font) : base(font) { }
 
-    private Sprite Art(string name)
+    internal Sprite Art(string name)
     {
         if (slices.TryGetValue(name, out var sprite)) return sprite;
         var tex = Resources.Load<Texture2D>("夏日/" + name);

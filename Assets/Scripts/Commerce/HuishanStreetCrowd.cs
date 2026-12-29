@@ -70,6 +70,8 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
         public bool storyGuest;
     }
 
+    // 剧情取货也在顾客一侧排队。用场景中的队首点，柜台改位置后不用重排演出。
+    internal Vector3 PickupPoint => queueSlots[0].position;
     public int QueueCount => queue.Count;
     public int QueueCapacity => queueSlots.Length;
 
@@ -147,21 +149,14 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
         bool goesEast = passingOnly ? !eastbound : eastbound;
         Vector3[] street = goesEast ? eastStreet : westStreet;
         bool storyGuest = !passingOnly && shop.WaitsForStoryCustomer && !visitors.Exists(visitor => visitor.storyGuest);
-        bool enters = !passingOnly && shoppersInStore < shoppingCapacity && (storyGuest || Random.Range(0, 100) < Mathf.Min(100, enterChance + shop.Supplies.EntryBonus));
+        // 陆遥等招呼时，别让其他客人先买走教学用的唯一一只阿福。
+        bool enters = !passingOnly && (!shop.WaitsForStoryCustomer || storyGuest) && shoppersInStore < shoppingCapacity && (storyGuest || Random.Range(0, 100) < Mathf.Min(100, enterChance + shop.Supplies.EntryBonus));
         GameObject figure = Instantiate(visitorPrefab, street[0], Quaternion.identity, visitorRoot);
         figure.name = enters ? "准备进店的顾客" : "街道路人";
         figure.GetComponent<SpriteRenderer>().color = enters
             ? new Color32(153, 84, 64, 255) : new Color32(88, 109, 126, 255);
 
-        if (storyGuest && enters)
-        {
-            figure.name = "陆遥";
-            var look = figure.GetComponent<SpriteRenderer>();
-            var size = look.bounds.size.y;
-            look.sprite = shop.GuestSprite;
-            look.color = Color.white;
-            if (size > .1f) figure.transform.localScale *= size / look.bounds.size.y;
-        }
+        if (storyGuest && enters) figure.name = "陆遥";
 
         HuishanWalker.Dress(figure.transform,storyGuest && enters ? 10 : HuishanWalker.VisitorStyle(outfitIndex++),true);
         var visitor = new Visitor
@@ -211,6 +206,8 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
         switch (visitor.motion)
         {
             case Motion.Entering:
+                // 抵达店内才响门铃，同行客人连续进门只响一次。
+                HuishanSound.Cue("迎客铃", .27f, 2.6f);
                 if (visitor.storyGuest && shop.WaitsForStoryCustomer)
                 {
                     visitor.figure.name = "等候招呼的顾客";
@@ -237,6 +234,16 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
                 return true;
         }
         return false;
+    }
+
+    internal Transform WaitingGuest
+    {
+        get
+        {
+            foreach (var v in visitors)
+                if (v.storyGuest && v.motion==Motion.WaitingForConversation) return v.figure;
+            return null;
+        }
     }
 
     internal bool IsStoryGuest(Transform figure) =>
@@ -316,7 +323,7 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
         if (!visitor.decided)
         {
             float chance = purchaseChance + shop.Supplies.BuyBonus + (visitor.guide == null ? 0f : guidePurchaseBonus);
-            if (Random.value > chance)
+            if (!visitor.storyGuest && Random.value > chance)
             {
                 Leave(visitor, false);
                 return;
@@ -387,7 +394,7 @@ public sealed class HuishanStreetCrowd : MonoBehaviour
 
         customer = selected?.figure;
         browsing = selected?.motion == Motion.Browsing;
-        destination = selected == null ? default : selected.shelf.BrowsePoint + Vector2.left * .48f;
+        destination = selected == null ? default : selected.shelf.GuidePoint;
         return selected != null;
     }
 

@@ -53,6 +53,9 @@ internal sealed class HuishanStreetSaveFile
         this.path = path;
     }
 
+    // 即使两份存档都无法解析，覆盖前也要征得玩家确认。
+    public bool HasFiles => File.Exists(path) || File.Exists(path + ".bak");
+
     public HuishanDaySaveData Load(out string message)
     {
         message = string.Empty;
@@ -68,7 +71,7 @@ internal sealed class HuishanStreetSaveFile
         }
 
         if (File.Exists(path) || File.Exists(backup))
-            message = "本地存档无法读取，本次从第 1 天开始。";
+            message = "本地存档和备份均无法读取。";
 
         return null;
     }

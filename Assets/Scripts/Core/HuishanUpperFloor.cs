@@ -39,8 +39,10 @@ public sealed class HuishanUpperFloor : MonoBehaviour
 
     // 一楼、二楼和作坊同时加载。只有外出时镜头才读取玩家坐标。
     private HuishanRoomView currentRoom;
+    internal HuishanRoomView StoryRoom => currentRoom;
     private HuishanStreetShop explorer;
     private HuishanOutingArea area;
+    private SpriteRenderer plazaStatue;
     private float cameraZ;
     private float targetViewWidth;
     private float currentViewWidth;
@@ -83,6 +85,7 @@ public sealed class HuishanUpperFloor : MonoBehaviour
     private void ShowRoom(string sceneName, string title, bool inside)
     {
         area = null;
+        plazaStatue = null;
         explorer = null;
         SelectRoom(sceneName);
         daylight?.SetInterior(inside);
@@ -107,6 +110,17 @@ public sealed class HuishanUpperFloor : MonoBehaviour
     {
         SelectRoom(null);
         area = destination;
+        // 进入分区时缓存雕像，读实际边界，不依赖广场的世界坐标。
+        plazaStatue = null;
+        if (area.AreaName == "阿炳雕像")
+        {
+            foreach (var landmark in area.GetComponentsInChildren<SpriteRenderer>())
+            {
+                if (!landmark.sprite || landmark.sprite.name != "阿炳雕塑") continue;
+                plazaStatue = landmark;
+                break;
+            }
+        }
         explorer = shop;
         daylight?.SetInterior(false);
         locationTitle.text = area.AreaName;
@@ -124,6 +138,7 @@ public sealed class HuishanUpperFloor : MonoBehaviour
         }
 
         UpdateCamera();
+        day.FrameStory(worldCamera);
     }
 
     private float MapWidthLimit(float aspect)
@@ -178,6 +193,17 @@ public sealed class HuishanUpperFloor : MonoBehaviour
         Vector2 center = area.CameraPosition;
         Vector2 reach = Vector2.Max(Vector2.zero, area.MapSize * .5f - new Vector2(halfWidth, halfHeight));
         Vector2 offset = explorer.VisualPosition - center;
+        if (plazaStatue)
+        {
+            // 靠近池沿时向上看，给面部留出画面。两侧和远处平滑回到原构图。
+            // 只改取景中心，不改变滚轮视宽。玩家脚下留出底栏和阅读提示的空间。
+            Bounds statue = plazaStatue.bounds;
+            Vector2 delta = explorer.VisualPosition - (Vector2)statue.center;
+            float side = Mathf.InverseLerp(statue.extents.x + 1.6f, statue.extents.x - .5f, Mathf.Abs(delta.x));
+            float front = Mathf.InverseLerp(statue.extents.y + 2.8f, statue.extents.y + .3f, -delta.y);
+            float lift = Mathf.Clamp(-delta.y - .3f, 0f, halfHeight * .49f);
+            offset.y += lift * Mathf.SmoothStep(0f, 1f, side * front);
+        }
         worldCamera.transform.position = new Vector3(
             center.x + Mathf.Clamp(offset.x, -reach.x, reach.x),
             center.y + Mathf.Clamp(offset.y, -reach.y, reach.y),
@@ -210,7 +236,7 @@ public sealed class HuishanUpperFloor : MonoBehaviour
     private void CloseActivity()
     {
         activityMotion.Close();
-        if (!day.FinishMorningActivity())
+        if (!day.FinishRestActivity())
             ShowHome();
     }
 

@@ -22,11 +22,23 @@ public sealed class HuishanRoomView : MonoBehaviour
     }
 
     // 多个房间共用同一世界。宽屏下只显示当前房间，保留其他房间的运行状态。
-    private void Awake() => SetVisible(false);
+    private Collider2D[] roomColliders;
+
+    private void Awake()
+    {
+        // 作坊与寄畅园共用部分世界坐标。只记录房间原本启用的静态碰撞，
+        // 避免隐藏的外墙挡住户外行人，也不改动玩家或临时生成的角色。
+        roomColliders = System.Array.FindAll(GetComponentsInChildren<Collider2D>(true),
+            item => item.enabled && !item.attachedRigidbody);
+        SetVisible(false);
+    }
 
     internal void SetVisible(bool visible)
     {
         foreach (var renderer in GetComponentsInChildren<Renderer>(true))
             renderer.forceRenderingOff = !visible;
+
+        foreach (var item in roomColliders)
+            if (item) item.enabled = visible;
     }
 }

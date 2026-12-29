@@ -47,6 +47,8 @@ public sealed partial class HuishanStoryDirector : MonoBehaviour
     internal int ActiveIndex => index;
     internal int ActiveCount => count;
     internal bool PausesWorld => view.PausesWorld || Performing;
+    internal bool TeachingCraft => Step=="make-a-sample";
+    internal bool WaitingForTrial => Step=="trial" && summer.trial==0;
     internal bool WantsCustomer => Step == "first-customer";
 
     private HuishanStoryConfig.Task Current => index < chapter.Tasks.Length ? chapter.Tasks[index] : null;
@@ -55,15 +57,16 @@ public sealed partial class HuishanStoryDirector : MonoBehaviour
 
 
     private string Step => Current?.id;
-    internal Sprite GuestSprite => film.Actor("陆遥");
-    internal bool Performing => film != null && film.Playing;
+    internal string Lesson(out Vector2 point) => shop.Lesson(Step,out point);
+    internal void Frame(Camera camera) => play.Frame(camera);
+    internal bool Performing => play != null && play.Playing;
     private SummerProgress summer = new SummerProgress();
-    private HuishanSummerFilm film;
+    private HuishanScenePlay play;
 
     private void Awake()
     {
-        film = gameObject.AddComponent<HuishanSummerFilm>();
-        film.Setup(view.StoryFont);
+        play = gameObject.AddComponent<HuishanScenePlay>();
+        play.Setup(view,shop);
     }
 
     internal void Restore(HuishanStoryProgress progress)
@@ -76,6 +79,7 @@ public sealed partial class HuishanStoryDirector : MonoBehaviour
         summer = progress?.summer?.Copy() ?? new SummerProgress();
         index = 0;
         while (Current != null && completed.Contains(Step)) index++;
+        if (completed.Count>0 || summer.met) summer.started=true;
         count = 0;
         Changed?.Invoke(false);
     }
@@ -97,22 +101,23 @@ public sealed partial class HuishanStoryDirector : MonoBehaviour
         NotifyProgressChanged();
     }
 
-    internal bool Converse(HuishanDialogueRole role, string name)
+    internal bool Converse(HuishanDialogueRole role, string name, Transform actor)
     {
         if (Performing) return false;
         if (role == HuishanDialogueRole.Customer && name == "陆遥" && WantsCustomer)
         {
-            film.Play("intro", choice => film.Play(choice == 0 ? "photo" : "seat", _ =>
+            play.Meet(actor);
+            play.Play("intro", choice => play.Play(choice == 0 ? "photo" : "seat", _ =>
             {
                 summer.met = true;
                 summer.askedPhoto = choice == 0;
                 Complete();
                 CheckStock();
-            }), "看看照片", "为什么靠过道？");
+            }), "让我看看照片", "怎么挑了个边座？");
             return true;
         }
 
-        if (role == HuishanDialogueRole.Apprentice && PartnerStory(name)) return true;
+        if (role == HuishanDialogueRole.Apprentice && PartnerStory(name,actor)) return true;
         var lines = chapter.Greeting(role);
         if (lines == null || lines.Length == 0) return false;
         view.ShowDialogue(name, lines, null);

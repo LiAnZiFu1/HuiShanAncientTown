@@ -71,7 +71,7 @@ public sealed partial class HuishanFigurineMenu : MonoBehaviour
         settingsPanel.SetActive(false);
         motion.DismissRequested += Close;
         warehouseButton.onClick.AddListener(() => TogglePanel(stockPanel));
-        settingsButton.onClick.AddListener(() => TogglePanel(settingsPanel));
+        settingsButton.onClick.AddListener(OpenSettings);
 
         for (int index = 0; index < categoryButtons.Length; index++)
         {
@@ -85,13 +85,7 @@ public sealed partial class HuishanFigurineMenu : MonoBehaviour
             slots[index].Button.onClick.AddListener(() => SelectSlot(position));
         }
 
-        float volume = Mathf.Clamp01(PlayerPrefs.GetFloat(VolumeKey, 1f));
-        volumeSlider.SetValueWithoutNotify(volume);
-        SetVolume(volume);
-        fastFade = PlayerPrefs.GetInt(FastFadeKey, 0) == 1;
-        ApplyFadeSpeed();
-        volumeSlider.onValueChanged.AddListener(ChangeVolume);
-        fadeSpeedButton.onClick.AddListener(ToggleFadeSpeed);
+        LoadSettings();
     }
 
     public void OpenRecipes()
@@ -241,28 +235,4 @@ public sealed partial class HuishanFigurineMenu : MonoBehaviour
         detailCount.text = $"库存 {selected.count} 件";
     }
 
-    private void ChangeVolume(float volume)
-    {
-        SetVolume(volume);
-        PlayerPrefs.SetFloat(VolumeKey, volume);
-    }
-
-    private void SetVolume(float volume)
-    {
-        AudioListener.volume = volume;
-        volumeLabel.text = $"{Mathf.RoundToInt(volume * 100f)}%";
-    }
-
-    private void ToggleFadeSpeed()
-    {
-        fastFade = !fastFade;
-        ApplyFadeSpeed();
-        PlayerPrefs.SetInt(FastFadeKey, fastFade ? 1 : 0);
-    }
-
-    private void ApplyFadeSpeed()
-    {
-        sceneFade.SetFastMode(fastFade);
-        fadeSpeedLabel.text = fastFade ? "快速" : "标准";
-    }
 }

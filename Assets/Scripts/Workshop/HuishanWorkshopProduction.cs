@@ -40,6 +40,50 @@ internal sealed class HuishanWorkshopProduction
     private Job playerJob;
     internal bool PlayerBusy => playerJob != null && playerJob.remaining > 0;
 
+    // 只观察真实工件。未拿起时指向上一张工作台，拿起后再指向下一道工序。
+    // 读档、选错品种、跨时段继续制作时，无需额外保存一套教学进度。
+    internal string FirstLesson(out Vector2 point)
+    {
+        point = default;
+        if (!room || PlayerBusy) return null;
+        var piece = playerJob;
+        if (piece==null)
+        {
+            foreach (var job in jobs)
+                if (job.data.kind==FigurineKind.Afu && !job.helper && job.remaining<=0)
+                {
+                    piece=job;
+                    break;
+                }
+        }
+        var stage = piece==null ? HuishanCraftStep.PrepareClay : piece.carrying ? piece.Next : piece.Source;
+        point = room.InteractionPoint(stage);
+        if (piece==null)
+        {
+            foreach(var job in jobs)
+                if(job.data.kind==FigurineKind.Afu && job.helper)
+                {
+                    point=job.helper.transform.position;
+                    return "学徒正在帮你做阿福";
+                }
+            return WaitingAt(stage)==null ? "1 · 泥料架 · 按 E 选大阿福" : "泥料架 · 按 R 另做大阿福";
+        }
+        if (!piece.carrying)
+            return piece.Next switch
+            {
+                HuishanCraftStep.ShapeBlank => "按 E 拿起泥团",
+                HuishanCraftStep.Paint => "按 E 拿起泥坯",
+                HuishanCraftStep.Store => "按 E 拿起成品",
+                _ => "按 E 继续备泥"
+            };
+        return stage switch
+        {
+            HuishanCraftStep.ShapeBlank => "2 · 制作台 · 按 E 制坯",
+            HuishanCraftStep.Paint => "3 · 彩绘台 · 按 E 上色",
+            _ => "4 · 晾干架 · 按 E 入库"
+        };
+    }
+
     internal HuishanWorkshopProduction(HuishanBusiness business, HuishanSupplies supplies, Transform hands,
         Action<string> levelUp, Action<FigurineKind, FigurineQuality, string> store)
     {
@@ -211,7 +255,14 @@ internal sealed class HuishanWorkshopProduction
             store(data.kind, data.quality, data.lastHelper);
             return;
         }
-        HuishanSound.Cue(job.Next == HuishanCraftStep.Paint ? "落笔" : "拍泥");
+        // 多名学徒同时加工时，同类音效不叠加，主角手中的工件更清晰。
+        string sound = job.Next switch
+        {
+            HuishanCraftStep.ShapeBlank => "捏坯",
+            HuishanCraftStep.Paint => "落笔",
+            _ => "拍泥"
+        };
+        HuishanSound.Cue(sound, job.helper ? .31f : .56f, .16f);
         job.piece.PlaceAt(room.Socket(job.Next));
         var skills = job.helper ? job.helper.Skills : business.PlayerSkills;
         job.duration = job.remaining = business.SkillSystem.StepSeconds(job.Next, skills) * supplies.TimeFactor;

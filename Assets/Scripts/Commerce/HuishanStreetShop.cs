@@ -42,8 +42,12 @@ public sealed class HuishanStreetShop : MonoBehaviour
     private bool transitionPaused;
 
     // 判定、交互读刚体位置。相机和画面遮挡读插值后的显示位置，避免两者错开一个物理帧。
+    internal Vector3 PickupPoint => crowd.PickupPoint;
+    internal Transform StoryPlayer => player.transform;
     internal Vector2 Position => player.position;
     internal Vector2 VisualPosition => player.transform.position;
+    internal bool InWorkshop => workshopRoom != null;
+    internal bool OpenForSales => isTrading;
     internal bool IsOuting => outingRoute != null;
     internal bool CanCrossOutingBoundary => IsOuting && !figurineMenu.IsOpen;
     // 滚动窗口内容、阅读对话或黑屏转场时，镜头不接收滚轮输入。
@@ -59,8 +63,7 @@ public sealed class HuishanStreetShop : MonoBehaviour
     internal event Action BusinessChanged;
     internal HuishanSupplies Supplies { get; } = new();
     internal System.Collections.Generic.List<HuishanWorkRecord> SnapshotWork() => production.Snapshot();
-    internal bool StoryPaused => story.PausesWorld || figurineMenu.IsTownMapOpen;
-    internal Sprite GuestSprite => story.GuestSprite;
+    internal bool StoryPaused => story.PausesWorld || figurineMenu.IsTownMapOpen || figurineMenu.Listening;
     internal bool MenuBusy => figurineMenu.IsOpen;
     internal bool Performing => story.Performing;
     internal bool Commission => story.IsCommission;
@@ -68,6 +71,31 @@ public sealed class HuishanStreetShop : MonoBehaviour
     internal bool HasCashier => isTrading && !transitionPaused && !StoryPaused && (PlayerAtRegister || crew.Cashier != null);
     internal float CheckoutRate => 1f / (1f - Mathf.Clamp(crew.Cashier?.Profile.checkoutSpeed ?? 0f, 0f, .8f));
 
+    internal string WorkshopGoal => production.FirstLesson(out _) ?? "等这一步做完，按 E 拿起工件，送到下一张台面。";
+    internal string Lesson(string step,out Vector2 point)
+    {
+        point=default;
+        if (transitionPaused || StoryPaused || MenuBusy) return null;
+        if (workshopRoom && step=="make-a-sample")
+        {
+            var lesson=production.FirstLesson(out point);
+            // 在工位旁由原本的 E / R 交互提示接手，避免两张卡片挡住工件。
+            if ((Position-point).sqrMagnitude<=workRadius*workRadius) return null;
+            return lesson;
+        }
+        if (!isTrading) return null;
+        if (step=="first-customer" && crowd.WaitingGuest is Transform actor)
+        {
+            point=(Vector2)actor.position+Vector2.up*.52f;
+            return Vector2.Distance(actor.position,player.position)>talkRadius ? "陆遥 · 走近交谈" : null;
+        }
+        if (step=="first-sale" && !PlayerAtRegister && Stock>0)
+        {
+            point=salesSpot.position;
+            return "站到这里 · 自动收银";
+        }
+        return null;
+    }
     internal bool AtCounter => PlayerAtRegister;
     private bool PlayerAtRegister =>
         (player.position - (Vector2)salesSpot.position).sqrMagnitude <= cashierRadius * cashierRadius;
@@ -267,7 +295,10 @@ public sealed class HuishanStreetShop : MonoBehaviour
             }
             action = production.InteractionHint(player.position, workDistance, out workTarget);
             if (workTarget != null)
+            {
                 workKey = "E";
+                if (story.TeachingCraft && action=="选择泥人") action="选大阿福";
+            }
         }
         else if (!PlayerAtRegister && (player.position - (Vector2)warehouseSpot.position).sqrMagnitude <= workDistance)
         {
@@ -285,7 +316,7 @@ public sealed class HuishanStreetShop : MonoBehaviour
         Transform talkTarget = NearbySpeaker(out HuishanDialogueRole role, out string speaker);
         bool workUsesE = workKey != null;
         bool talkKey = keyboard?.fKey.wasPressedThisFrame == true || (interact && !workUsesE);
-        if (talkTarget != null && talkKey && story.Converse(role, speaker))
+        if (talkTarget != null && talkKey && story.Converse(role, speaker, talkTarget))
         {
             SuspendPlayer();
             return;
@@ -350,7 +381,11 @@ public sealed class HuishanStreetShop : MonoBehaviour
 
         // 上一步物理模拟之后再计距离。撞墙或切换场景不会按尝试的位移加经验。
         if (walkPending)
-            Business.SkillSystem.RecordWalk(Business.PlayerSkills, Vector2.Distance(walkOrigin, player.position));
+        {
+            float distance = Vector2.Distance(walkOrigin, player.position);
+            Business.SkillSystem.RecordWalk(Business.PlayerSkills, distance);
+            if (IsOuting) HuishanSound.Walk(distance);
+        }
 
         walkPending = movement.sqrMagnitude > 0f;
         if (!walkPending)
@@ -463,7 +498,7 @@ public sealed class HuishanStreetShop : MonoBehaviour
         RefreshTotals();
         RefreshShelves();
         figurineMenu.RefreshWarehouse();
-        HuishanSound.Cue("风铃",.46f);
+        HuishanSound.Cue("收款", .43f);
         notices.Income($"{HuishanWarehouse.QualityName(quality)}{HuishanWarehouse.NameOf(kind)}", price);
         if (cashierGrew)
             notices.LevelUp($"{(cashier == null ? "你的" : cashier.Profile.displayName + "的")}口才升到 {skills.Level(cashierSkills, HuishanSkill.Speech)} 级");

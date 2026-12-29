@@ -93,7 +93,8 @@ public sealed class HuishanShopCrew : MonoBehaviour
                 claimed.Add(customer);
                 job.customer = customer;
                 bool arrived = WalkSalesRoute(actor, job, destination, delta);
-                job.pitching = arrived && browsing && ((Vector2)(customer.position - actor.transform.position)).sqrMagnitude <= .45f;
+                // 两人都到达同一货架的指定站位后才算推荐，等待和赶路期间不计销售加成。
+                job.pitching = arrived && browsing;
                 actor.ShowTask(job.pitching ? "推荐泥人" : arrived ? "等候顾客" : "前往招呼");
                 continue;
             }

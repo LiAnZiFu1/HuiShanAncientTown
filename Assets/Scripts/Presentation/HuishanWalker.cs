@@ -118,6 +118,23 @@ public sealed class HuishanWalker : MonoBehaviour
         look.sprite = frames[facing * 4 + (int)stride];
     }
 
+    // 对话时只改变朝向，保持脚底碰撞、进店路径和当前工件不变。
+    internal void Face(Vector2 target)
+    {
+        var delta=target-(Vector2)transform.position;
+        if(delta.sqrMagnitude<.001f) return;
+        facing=Mathf.Abs(delta.x) > Mathf.Abs(delta.y)
+            ? (delta.x>0 ? 1 : 2) : (delta.y>0 ? 3 : 0);
+        stride=0;
+        look.sprite=frames[facing*4];
+    }
+
+    // 只替换像素帧，不更改方向、步态、物理位置与头顶的交互标识。
+    internal void ShowPose(Sprite pose)
+    {
+        if (pose && look) look.sprite=pose;
+    }
+
     private void OnDestroy()
     {
         if (frames == null || !outfits.TryGetValue(outfit, out var poses)) return;

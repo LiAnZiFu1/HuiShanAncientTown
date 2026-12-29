@@ -108,6 +108,7 @@ public sealed partial class HuishanFigurineMenu
 
     private void OnDestroy()
     {
+        settingsKit?.Dispose();
         recipeCards?.Dispose();
         HuishanProductIcons.Release();
     }

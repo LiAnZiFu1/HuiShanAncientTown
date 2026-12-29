@@ -10,6 +10,17 @@ public sealed class HuishanShopShelf : MonoBehaviour
 
     internal FigurineKind Kind => kind;
     internal Vector2 BrowsePoint => browsePoint.position;
+    // 横架前左右并排，侧架前沿过道上下错开。导购不站到货柜内，也不会挡住顾客。
+    internal Vector2 GuidePoint
+    {
+        get
+        {
+            Vector2 outward = BrowsePoint - (Vector2)transform.position;
+            Vector2 along = Mathf.Abs(outward.x) > Mathf.Abs(outward.y) ? Vector2.down : Vector2.left;
+            return BrowsePoint + along * .96f;
+        }
+    }
+
     internal int Capacity => displaySlots.Length;
     internal int Displayed { get; private set; }
 

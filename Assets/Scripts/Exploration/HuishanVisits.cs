@@ -7,7 +7,7 @@ using UnityEngine.UI;
 using static HuishanShopWidgets;
 
 // 商户沿用街坊系统的距离判定。地标直接读取场景精灵的世界边界，不另设常驻导览点。
-internal sealed class HuishanVisits : IDisposable
+internal sealed partial class HuishanVisits : IDisposable
 {
 #pragma warning disable CS0649
     [Serializable] private sealed class Note
@@ -16,7 +16,7 @@ internal sealed class HuishanVisits : IDisposable
         public string[] choices;
         public int answer;
     }
-    [Serializable] private sealed class Game { public string key, title, action; }
+    [Serializable] private sealed class Game { public string key, title, action, mode; }
     [Serializable] private sealed class Guide { public Note[] notes; public Game[] games; }
 #pragma warning restore CS0649
 
@@ -33,7 +33,9 @@ internal sealed class HuishanVisits : IDisposable
     private readonly int[] faces = new int[8];
     private readonly Button retry, stop;
     private readonly RectTransform target, needle;
-    private Transform marker;
+    private readonly RawImage scene;
+    private const float Bar = 360f;
+    private float frameClock;
     private HuishanOutingArea area;
     private Note note;
     private Game game;
@@ -80,20 +82,23 @@ internal sealed class HuishanVisits : IDisposable
         }
 
         timing = ui.Card(root,"摊位挑战",32,137,782,276);
-        round = ui.Label(timing,"",10,20,762,53,26,Ink,true);
-        ui.Box(timing,"进度槽",62,106,658,32,Ink);
-        target = ui.Box(timing,"金色区",62,109,125,26,Amber).rectTransform;
-        needle = ui.Box(timing,"指针",62,93,8,58,Rust).rectTransform;
-        stop = ui.Button(timing,"出手",265,180,252,62,Jade,Strike);
+        var canvas = ui.Box(timing,"摊位动画",12,12,336,252,Ink);
+        scene = new GameObject("逐帧画面",typeof(RectTransform),typeof(RawImage)).GetComponent<RawImage>();
+        scene.transform.SetParent(canvas.transform,false);
+        scene.raycastTarget = false;
+        scene.rectTransform.sizeDelta = canvas.rectTransform.sizeDelta;
+        round = ui.Label(timing,"",352,25,430,54,23,Ink,true);
+        ui.Box(timing,"进度槽",384,108,(int)Bar,32,Ink);
+        target = ui.Box(timing,"金色区",384,111,90,26,Amber).rectTransform;
+        needle = ui.Box(timing,"指针",380,95,8,58,Rust).rectTransform;
+        stop = ui.Button(timing,"出手",428,183,272,61,Jade,Strike);
+        BuildActivities(root);
     }
 
     private void Scan(HuishanOutingArea current)
     {
         area = current;
         places.Clear();
-        if (marker) UnityEngine.Object.Destroy(marker.gameObject);
-        marker = new GameObject("地标阅读位置").transform;
-        marker.SetParent(area.transform,false);
         foreach (var root in area.gameObject.scene.GetRootGameObjects())
         foreach (var sprite in root.GetComponentsInChildren<SpriteRenderer>())
         {
@@ -124,7 +129,6 @@ internal sealed class HuishanVisits : IDisposable
                 if (distance > best) continue;
                 best = distance;
                 nearest = place.note;
-                marker.position = point;
             }
         }
         if (activity == null && nearest == null)
@@ -134,7 +138,7 @@ internal sealed class HuishanVisits : IDisposable
         }
         // 摊位靠近画面顶端时，两个操作共用一条提示，避免相互覆盖。
         if (MerchantPrompt) hints.ShowWork(vendor,"E 交谈    F",activity.title);
-        else hints.ShowWork(marker,"F","读一读 · "+nearest.title);
+        else hints.ShowReading(nearest.title);
         if (Keyboard.current?.fKey.wasPressedThisFrame != true) return false;
         hints.Clear();
         Open(activity,nearest);
@@ -146,13 +150,15 @@ internal sealed class HuishanVisits : IDisposable
         note = place;
         game = activity;
         reading.gameObject.SetActive(note!=null);
-        pairs.gameObject.SetActive(game!=null && string.IsNullOrEmpty(game.action));
-        timing.gameObject.SetActive(game!=null && !string.IsNullOrEmpty(game.action));
+        pairs.gameObject.SetActive(game?.mode == "翻牌");
+        timing.gameObject.SetActive(game?.mode == "时机");
+        foreach (var page in activities) page.Value.gameObject.SetActive(game?.mode == page.Key);
         title.text = game?.title ?? note.title;
         retry.gameObject.SetActive(false);
         if (game != null) Restart();
         else
         {
+            HuishanSound.Cue("翻牌", .38f);
             instructions.text = "古镇小记   /   "+note.title;
             topic.text = note.topic;
             detail.text = note.text;
@@ -166,6 +172,7 @@ internal sealed class HuishanVisits : IDisposable
     private void Answer(int choice)
     {
         bool correct = choice==note.answer;
+        HuishanSound.Cue(correct ? "答对" : "失手", .45f);
         feedback.text = correct ? "答对了！  "+note.choices[choice] : "再读读上面的小记，换一个答案试试。";
         if (correct)
             for (int i=0;i<2;i++) HuishanPanelKit.SetButton(answers[i],note.choices[i],false,i==choice);
@@ -178,6 +185,7 @@ internal sealed class HuishanVisits : IDisposable
         attempts = hits = found = 0;
         wait = 0;
         first = second = -1;
+        if (activities.ContainsKey(game.mode)) { StartActivity(); return; }
         if (pairs.gameObject.activeSelf)
         {
             instructions.text = "翻开两张相同的泥人牌，找齐四对。";
@@ -197,6 +205,9 @@ internal sealed class HuishanVisits : IDisposable
         }
         else
         {
+            frameClock = 0f;
+            scene.texture = Resources.Load<Texture2D>("夏日/铺子/" + game.key);
+            scene.uvRect = new Rect(0,0,1f/8,1);
             instructions.text = "指针进入金色区时点击按钮，或按空格。";
             feedback.text = "一共三次，越靠后越考验眼力。";
             HuishanPanelKit.SetButton(stop,game.action,true);
@@ -213,6 +224,7 @@ internal sealed class HuishanVisits : IDisposable
     private void Flip(int i)
     {
         if (finished || wait>0 || pictures[i].transform.parent.gameObject.activeSelf) return;
+        if (first < 0 || faces[first] != faces[i]) HuishanSound.Cue("翻牌", .48f);
         Reveal(i,true);
         if (first<0) { first=i; return; }
         attempts++;
@@ -220,7 +232,7 @@ internal sealed class HuishanVisits : IDisposable
         {
             first=-1;
             found++;
-            HuishanSound.Cue("木扣");
+            HuishanSound.Cue(found == 4 ? "答对" : "迎客铃", .38f);
             if (found==4) Finish($"全部配对成功！一共翻了 {attempts} 组。");
             else feedback.text = $"找到了！  已配对 {found}/4   ·   尝试 {attempts} 次";
         }
@@ -234,21 +246,22 @@ internal sealed class HuishanVisits : IDisposable
 
     private void NewRound()
     {
-        goal = 160+random.Next(339);
-        tolerance = 76-13*attempts;
+        goal = random.Next(78,283);
+        tolerance = 44-7*attempts;
         phase = 0;
-        target.anchoredPosition = new Vector2(62+goal-tolerance,-109);
+        target.anchoredPosition = new Vector2(384+goal-tolerance,-111);
         target.sizeDelta = new Vector2(2*tolerance,26);
-        needle.anchoredPosition = new Vector2(58,-93);
+        needle.anchoredPosition = new Vector2(380,-95);
         round.text = $"第 {attempts+1} 次   /   共 3 次      命中 {hits} 次";
     }
 
     private void Strike()
     {
         if (finished || wait>0 || !menu.IsPanelReady(window)) return;
-        bool good = Mathf.Abs(Mathf.PingPong(phase,658)-goal)<=tolerance;
+        bool good = Mathf.Abs(Mathf.PingPong(phase,Bar)-goal)<=tolerance;
         attempts++;
-        if (good) { hits++; HuishanSound.Cue("木扣"); }
+        if (good) hits++;
+        HuishanSound.Cue(!good ? "失手" : hits == 3 ? "答对" : "落签", .46f);
         feedback.text = good ? "正好！" : "差一点，注意金色区的位置。";
         if (attempts<3) wait=.65f;
         else
@@ -269,6 +282,7 @@ internal sealed class HuishanVisits : IDisposable
     internal void Tick()
     {
         if (!Visible || !menu.IsPanelReady(window) || game==null || finished) return;
+        if (activities.ContainsKey(game.mode)) { TickActivity(); return; }
         if (wait>0)
         {
             wait-=Time.unscaledDeltaTime;
@@ -284,8 +298,11 @@ internal sealed class HuishanVisits : IDisposable
         }
         if (!timing.gameObject.activeSelf) return;
         if (Keyboard.current?.spaceKey.wasPressedThisFrame==true) { Strike(); return; }
-        phase+=Time.unscaledDeltaTime*(305+attempts*68);
-        needle.anchoredPosition = new Vector2(58+Mathf.PingPong(phase,658),-93);
+        // 一张图八格，按真实时间播放，不受外出时钟暂停影响。出手后定格便于对照指针。
+        frameClock += Time.unscaledDeltaTime;
+        scene.uvRect = new Rect((Mathf.FloorToInt(frameClock * 9f) % 8) / 8f,0,1f/8,1);
+        phase+=Time.unscaledDeltaTime*(166+attempts*37);
+        needle.anchoredPosition = new Vector2(380+Mathf.PingPong(phase,Bar),-95);
     }
 
     public void Dispose() => ui.Dispose();

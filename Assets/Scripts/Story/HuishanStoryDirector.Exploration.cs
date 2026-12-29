@@ -24,13 +24,15 @@ public sealed partial class HuishanStoryDirector
         if (night && onBridge && Step == "bridge")
         {
             hints.Clear();
-            film.Play("bridge", _ => Complete());
+            play.Play("bridge", _ => Complete());
             return;
         }
         if (night && onBridge && AtShow && ActivePartner() != null && offeredDay != today)
         {
             offeredDay = today;
-            film.Play("signature", i => { if (i == 0) Finale(today, 3); }, "一起署名", "自己去听");
+            hints.Clear();
+            play.Partner = ActivePartner();
+            play.Play("signature", i => { if (i == 0) Finale(today, 3); }, "一起署名", "自己去听");
             return;
         }
 
@@ -69,9 +71,6 @@ public sealed partial class HuishanStoryDirector
             guest.SetParent(area.transform, true);
             var pos = origin + Vector2.Scale(new Vector2(1,-1), px / 24f - area.MapSize * .5f);
             guest.position = pos;
-            var actor = guest.gameObject.AddComponent<SpriteRenderer>();
-            actor.sprite = film.Actor(person);
-            actor.sortingOrder = 12;
             HuishanWalker.Dress(guest,HuishanWalker.Portrait(person));
         }
         bool close = Vector2.Distance(player, guest.position) < 1.65f;
@@ -84,16 +83,17 @@ public sealed partial class HuishanStoryDirector
         hints.ShowTalk(guest, "E", person);
         if (!interact) return;
         hints.Clear();
+        play.Meet(guest);
         switch (key)
         {
-            case "sun": film.Play(key, _ => Complete()); break;
+            case "sun": play.Play(key, _ => Complete()); break;
             case "cat":
                 if (shop.StoryStock(FigurineKind.SilkwormCat) == 0)
                 {
-                    film.Play("remind", null);
+                    play.Play("remind", null);
                     return;
                 }
-                film.Play(key, i => film.Play("cat"+i, _ =>
+                play.Play(key, i => play.Play("cat"+i, _ =>
                 {
                     if (!shop.Deliver(FigurineKind.SilkwormCat, 1)) return;
                     summer.catEyes = i+1;
@@ -102,7 +102,7 @@ public sealed partial class HuishanStoryDirector
                 }), "低头看书", "抬头望月");
                 break;
             case "garden":
-                film.Play(key, i =>
+                play.Play(key, i =>
                 {
                     summer.waterBase = i == 0;
                     summer.garden = true;
@@ -110,10 +110,10 @@ public sealed partial class HuishanStoryDirector
                 }, "借一道水纹", "取一角回廊");
                 break;
             case "practice":
-                film.Play(key, _ => { summer.rehearsal = true; NotifyProgressChanged(); });
+                play.Play(key, _ => { summer.rehearsal = true; NotifyProgressChanged(); });
                 break;
             case "listen":
-                film.Play(key, i => film.Play("ask"+i, _ => { summer.taps = true; CheckClues(); }),
+                play.Play(key, i => play.Play("ask"+i, _ => { summer.taps = true; CheckClues(); }),
                     "您也会拉？", "这儿听得清吗？");
                 break;
             case "show": Finale(today, 1); break;

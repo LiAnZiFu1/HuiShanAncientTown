@@ -24,7 +24,7 @@ public sealed class HuishanTownMapPanel : MonoBehaviour
 
     private void Update()
     {
-        if (shop.Performing) return;
+        if (shop.Performing || menu.AtTitle) return;
         if (Keyboard.current?.mKey.wasPressedThisFrame == true && (!menu.IsOpen || menu.IsShowing(mapCard)))
             Toggle();
 

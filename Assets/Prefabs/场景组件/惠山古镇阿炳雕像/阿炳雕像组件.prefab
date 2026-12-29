@@ -29,7 +29,8 @@ Transform:
   m_LocalPosition: {x: -0.5319977, y: -0.0020046234, z: 0}
   m_LocalScale: {x: 0.49999994, y: 0.49999997, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 9062872091596001274}
   m_Father: {fileID: 2895100665613048062}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!212 &3520533185730829191
@@ -299,14 +300,14 @@ Transform:
   m_GameObject: {fileID: 3010390945916509159}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -0.5319977, y: -0.0020046234, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 2895100665613048062}
+  m_Father: {fileID: 3365474859049265037}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!61 &7044707947579147185
-BoxCollider2D:
+--- !u!60 &7044707947579147185
+PolygonCollider2D:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
@@ -349,8 +350,38 @@ BoxCollider2D:
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 2.5, y: 3}
-  m_EdgeRadius: 0
+  m_Points:
+    m_Paths:
+    - - {x: -1.9583333, y: 1.2916667}
+      - {x: -1.75, y: 1.7916667}
+      - {x: -1.2916667, y: 2.1666667}
+      - {x: -0.1666667, y: 2.625}
+      - {x: 0.4583333, y: 2.75}
+      - {x: 1.125, y: 2.5833333}
+      - {x: 1.625, y: 2.125}
+      - {x: 1.9166667, y: 1.5}
+      - {x: 1.9166667, y: 0.875}
+      - {x: 1.5, y: 0.1666667}
+      - {x: 0.9583333, y: -0.5833333}
+      - {x: 1.0416667, y: -1.125}
+      - {x: 1.375, y: -1.2916667}
+      - {x: 2, y: -1.5}
+      - {x: 2.375, y: -1.7916667}
+      - {x: 2.4166667, y: -2.1666667}
+      - {x: 2.0416667, y: -2.5}
+      - {x: 1.0833333, y: -2.8333333}
+      - {x: 0.5, y: -3}
+      - {x: -0.5, y: -3}
+      - {x: -1.25, y: -2.8333333}
+      - {x: -2.0416667, y: -2.5416667}
+      - {x: -2.4166667, y: -2.2083333}
+      - {x: -2.4166667, y: -1.7916667}
+      - {x: -1.9583333, y: -1.5}
+      - {x: -1.2083333, y: -1.25}
+      - {x: -1, y: -0.7916667}
+      - {x: -1.375, y: -0.0833333}
+      - {x: -1.9166667, y: 0.75}
+  m_UseDelaunayMesh: 1
 --- !u!1 &9179309237136985989
 GameObject:
   m_ObjectHideFlags: 0
@@ -381,7 +412,6 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 3365474859049265037}
-  - {fileID: 9062872091596001274}
   - {fileID: 1832509093755336664}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}

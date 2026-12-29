@@ -83,66 +83,85 @@
     {
       "key": "小笼摊",
       "title": "小笼出锅",
-      "action": "揭笼"
+      "action": "揭笼",
+      "mode": "时机"
     },
     {
       "key": "糖串摊",
       "title": "糖衣火候",
-      "action": "蘸糖"
+      "action": "蘸糖",
+      "mode": "时机"
     },
     {
       "key": "凉茶摊",
       "title": "凉茶满杯",
-      "action": "收壶"
+      "action": "收壶",
+      "mode": "时机"
     },
     {
       "key": "咖啡",
       "title": "手冲咖啡",
-      "action": "停水"
+      "action": "停水",
+      "mode": "时机"
     },
     {
       "key": "茶馆",
       "title": "沏茶待客",
-      "action": "收壶"
+      "action": "收壶",
+      "mode": "时机"
     },
     {
       "key": "冰淇淋摊",
       "title": "甜筒挑战",
-      "action": "收手"
+      "action": "收手",
+      "mode": "时机"
     },
     {
       "key": "点心",
       "title": "点心出炉",
-      "action": "出炉"
+      "action": "出炉",
+      "mode": "时机"
     },
     {
       "key": "泥塑摊",
       "title": "泥人翻翻乐",
-      "action": ""
+      "action": "",
+      "mode": "翻牌"
     },
     {
       "key": "手作",
       "title": "泥人翻翻乐",
-      "action": ""
+      "action": "",
+      "mode": "翻牌"
     },
     {
       "key": "书店",
-      "title": "泥人翻翻乐",
-      "action": ""
+      "title": "藏书归架",
+      "action": "",
+      "mode": "归架"
     },
     {
       "key": "鲜花摊",
-      "title": "泥人翻翻乐",
-      "action": ""
+      "title": "九格花圃",
+      "action": "",
+      "mode": "开花"
     },
     {
       "key": "花房",
-      "title": "泥人翻翻乐",
-      "action": ""
+      "title": "九格花圃",
+      "action": "",
+      "mode": "开花"
     },
     {
       "key": "乐器",
-      "title": "泥人翻翻乐",
+      "title": "屋檐听拍",
+      "action": "",
+      "mode": "记拍"
+    },
+    {
+      "key": "果茶摊",
+      "title": "橘里调饮",
+      "mode": "调饮",
       "action": ""
     }
   ]

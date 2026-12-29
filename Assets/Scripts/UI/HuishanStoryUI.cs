@@ -44,7 +44,7 @@ public sealed class HuishanStoryUI : MonoBehaviour
     // 复用标题的中文字体。按钮放在日志页眉，避免挤占可滚动的章节列表。
     private void BuildReplayButton()
     {
-        var go = new GameObject("重温演出", typeof(RectTransform), typeof(Image), typeof(Button));
+        var go = new GameObject("翻看对话", typeof(RectTransform), typeof(Image), typeof(Button));
         var rect = (RectTransform)go.transform;
         rect.SetParent(journal.transform, false);
         rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
@@ -60,12 +60,17 @@ public sealed class HuishanStoryUI : MonoBehaviour
         label.alignment = TextAlignmentOptions.Center;
         label.fontSize = 18;
         label.color = new Color32(255, 242, 208, 255);
-        label.text = "重温演出";
+        label.text = "翻看对话";
         label.raycastTarget = false;
-        replay.onClick.AddListener(() => story.Replay(story.Tasks[selected].id));
+        replay.onClick.AddListener(() =>
+        {
+            menu.CloseImmediately();
+            story.Replay(story.Tasks[selected].id);
+        });
         go.SetActive(false);
     }
 
+    internal Canvas StoryCanvas => journalButton.GetComponentInParent<Canvas>(true).rootCanvas;
     internal TMP_FontAsset StoryFont => chapterTitle.font;
     private HuishanVisits visits;
     internal HuishanVisits Visits => visits ??= new HuishanVisits(menu,dialogue.transform.parent,StoryFont);
@@ -154,6 +159,39 @@ public sealed class HuishanStoryUI : MonoBehaviour
         if (menu.IsPanelReady(dialogue) && keyboard != null && !keyboard.escapeKey.wasPressedThisFrame &&
             (keyboard.eKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
             AdvanceDialogue();
+    }
+
+    private RectTransform lesson;
+    private TMP_Text lessonText;
+    private Camera worldCamera;
+
+    // 小笺跟随实际工位、顾客或收银位，窗体打开即隐藏，不占用鼠标事件。
+    private void LateUpdate()
+    {
+        var hint = story.Lesson(out Vector2 target);
+        if (hint==null)
+        {
+            if (lesson && lesson.gameObject.activeSelf) lesson.gameObject.SetActive(false);
+            return;
+        }
+        if (!lesson)
+        {
+            var ui = new HuishanShopWidgets(StoryFont);
+            lesson=ui.Box(StoryCanvas.transform,"初次开店 · 引导",0,0,320,43,HuishanShopWidgets.Ink).rectTransform;
+            lesson.anchorMin=lesson.anchorMax=new Vector2(.5f,.5f);
+            lesson.pivot=new Vector2(.5f,0);
+            lessonText=ui.Label(lesson,"",0,0,320,43,20,HuishanShopWidgets.Rice,true);
+            ui.Box(lesson,"落点",155,43,10,8,HuishanShopWidgets.Amber);
+        }
+        if (!worldCamera) worldCamera=Camera.main;
+        if (!worldCamera) return;
+        Vector3 screen=worldCamera.WorldToViewportPoint(target);
+        var size=((RectTransform)lesson.parent).rect.size;
+        float x=Mathf.Clamp((screen.x-.5f)*size.x,164-size.x/2,size.x/2-164);
+        float y=Mathf.Clamp((screen.y-.5f)*size.y+26,80-size.y/2,size.y/2-116);
+        lesson.anchoredPosition=new Vector2(x,y);
+        if (lessonText.text!=hint) lessonText.text=hint;
+        if (!lesson.gameObject.activeSelf) lesson.gameObject.SetActive(true);
     }
 
     private void ToggleJournal()

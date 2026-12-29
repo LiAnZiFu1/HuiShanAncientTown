@@ -3,20 +3,39 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.Rendering.Universal;
 
-// 昼夜图层与原场景精灵共用变换。换场时仅初始化新分区，动态调整时只改颜色。
+// 昼夜图层与原场景精灵共用变换。换场时仅初始化新分区，水面逐帧切换，灯光随各自位置变化。
 public sealed class HuishanSummerView : MonoBehaviour
 {
-    private readonly List<(SpriteRenderer surface, SpriteRenderer glow, bool window)> lights = new();
+    private readonly List<(SpriteRenderer surface, SpriteRenderer glow, bool window, float phase)> lights = new();
     private readonly Dictionary<string,Sprite> cache = new();
     private Material unlit;
-    private readonly List<(SpriteRenderer surface, Light2D lamp)> lamps=new();
+    private readonly List<(SpriteRenderer surface, Light2D lamp, float phase)> lamps=new();
     private Camera lens;
     private Transform landscape;
     private SpriteRenderer daylightBackdrop;
     private readonly List<(Transform hull, Transform foam, Vector3 center, float reach)> boats=new();
     private HuishanStreetLayout streets;
-    private readonly List<(SpriteRenderer patch, Vector3 anchor, float phase)> ripples = new();
+    private readonly HuishanWaterMotion water = new();
+    private readonly List<(SpriteRenderer fish, Vector3 center, float phase)> pondFish = new();
     private float sun;
+    private readonly List<(SpriteRenderer wall, SpriteRenderer sign)> shopSigns = new();
+    private readonly List<SpriteRenderer> canals = new();
+
+    // 复用碎波装饰识别出的水面。无河的街区返回 -1，临河街区按最近河岸距离返回 0 到 1。
+    internal float RiverLevel(HuishanOutingArea area, Vector2 player)
+    {
+        if (!area) return -1f;
+        float level = -1f;
+        foreach (var canal in canals)
+        {
+            if (!canal || canal.gameObject.scene != area.gameObject.scene) continue;
+            Bounds bounds = canal.bounds;
+            Vector3 feet = new Vector3(player.x, player.y, bounds.center.z);
+            float distance = Mathf.Sqrt(bounds.SqrDistance(feet));
+            level = Mathf.Max(level, Mathf.InverseLerp(7f, 1f, distance));
+        }
+        return level;
+    }
     internal static int Minute { get; private set; } = 480;
     internal static void Clock(int time) => Minute=time;
 
@@ -42,7 +61,10 @@ public sealed class HuishanSummerView : MonoBehaviour
     {
         foreground.RemoveAll(item => !item.sprite);
         lights.RemoveAll(item => !item.surface || !item.glow);
-        ripples.RemoveAll(r => !r.patch);
+        pondFish.RemoveAll(item => !item.fish);
+        water.ForgetUnloaded();
+        shopSigns.RemoveAll(item => !item.wall || item.wall.gameObject.scene == scene);
+        canals.RemoveAll(canal => !canal || canal.gameObject.scene == scene);
         boats.RemoveAll(boat=>!boat.hull);
         lamps.RemoveAll(item => !item.surface || !item.lamp);
     }
@@ -78,7 +100,7 @@ public sealed class HuishanSummerView : MonoBehaviour
         lamp.color=new Color32(255,164,80,255);
         lamp.intensity=0;
         lamp.falloffIntensity=.68f;
-        lamps.Add((source,lamp));
+        lamps.Add((source, lamp, LampPhase(world)));
     }
 
     private readonly List<(SpriteRenderer sprite, Vector3 feet)> foreground = new();
@@ -123,12 +145,12 @@ public sealed class HuishanSummerView : MonoBehaviour
             string art = item.art;
             bool stall = art.EndsWith("摊");
             Vector3 feet = origin + axis * item.along + normal * item.across;
-            var prop = Decoration(group, "街景/" + art, Vector3.zero, 30, 10);
+            var prop = Decoration(group, "街景/" + art, Vector3.zero, art == "果茶摊" ? 40 : 30, 10);
             prop.name = art;
             prop.sharedMaterial = road.sharedMaterial;
             prop.sortingLayerID = road.sortingLayerID;
             prop.transform.position = feet + Vector3.up * (prop.sprite.bounds.extents.y - .14f);
-            if (!plan.vertical && item.across < 0f)
+            if ((!plan.vertical && item.across < 0f) || art.EndsWith("凉棚"))
             {
                 // 14、15 留给近景与灯影，玩家固定在 16，普通游客在 12、13。
                 prop.sortingOrder = 14;
@@ -144,10 +166,91 @@ public sealed class HuishanSummerView : MonoBehaviour
                 HuishanNeighbor.Bind(prop.transform, art, false, feet - prop.transform.position);
                 // 只让摊车底座占地。篷布和招牌没有碰撞，路口及任务站位保持畅通。
                 var baseCollider = prop.gameObject.AddComponent<BoxCollider2D>();
-                baseCollider.size = new Vector2(1.82f, .36f);
+                baseCollider.size = new Vector2(art == "果茶摊" ? 2.44f : 1.82f, .36f);
                 baseCollider.offset = new Vector2(0, .22f - prop.sprite.bounds.extents.y);
             }
         }
+    }
+
+    // 按底图左上角的像素坐标定位。树冠可以伸出底图边界，保留原来的碰撞和互动范围。
+    private SpriteRenderer GardenLayer(SpriteRenderer source, string art, float x, float y, int order)
+    {
+        var map = source.sprite;
+        var center = new Vector3(x - map.pivot.x, map.rect.height - y - map.pivot.y, 0) / map.pixelsPerUnit;
+        var layer = Decoration(source.transform, "街景/" + art, center, map.pixelsPerUnit, order);
+        layer.name = art;
+        layer.sortingLayerID = source.sortingLayerID;
+        layer.sharedMaterial = source.sharedMaterial;
+        return layer;
+    }
+
+    // 河头的压顶石跨过路面与水面的接缝，盖住碎波，低于路灯和行人。
+    private void DressGardenBank(SpriteRenderer river)
+    {
+        // 224×352 水埠图的 (176,32) 对准河浜左上角。
+        var quay = GardenLayer(river, "园前水埠", -64, 144, -8);
+        AddLight(quay, "夜灯/园前水埠", false);
+        foreach (int y in new[] { 105, 227 })
+        {
+            var local = new Vector3(53, 176 - y, 0) / quay.sprite.pixelsPerUnit;
+            Lamp(quay, quay.transform.TransformPoint(local), 2.1f);
+        }
+        GardenLayer(river, "水岸香蒲", 17, 46, -6);
+        GardenLayer(river, "水岸香蒲", 17, 246, -6).flipX = true;
+    }
+
+    // 园内的坐标来自 460×664 的底图，原点在左上。直接跟随园景节点，场景搬动后仍贴合池岸。
+    private void DressGarden(SpriteRenderer garden)
+    {
+        water.AddPond(garden, unlit);
+        var art = garden.sprite;
+        float ppu = art.pixelsPerUnit;
+        Vector3 Pixel(float x, float y) => new Vector3(x - art.pivot.x, art.rect.height - y - art.pivot.y, 0) / ppu;
+
+        // 树木和花境单独分层。墙头树冠跨过接缝，门旁花木避开匾额和灯芯。
+        void Plant(string artName, int x, int y, bool flip = false)
+        {
+            // 同一位置的矮花要压住树根，避免相机移动时同序精灵交换前后。
+            int order = garden.sortingOrder + (artName == "杜鹃花丛" ? 3 : 2);
+            GardenLayer(garden, artName, x, y, order).flipX = flip;
+        }
+        Plant("墙头树冠", 62, 8);
+        Plant("墙头树冠", 145, -11, true);
+        Plant("墙头树冠", 264, -13);
+        Plant("墙头树冠", 386, 8, true);
+        Plant("墙头树冠", 68, 654, true);
+        Plant("墙头树冠", 396, 653);
+        Plant("园中香樟", 38, 473);
+        Plant("园中香樟", 426, 158, true);
+        Plant("潇竹", 26, 136);
+        Plant("潇竹", 429, 491, true);
+        Plant("潇竹", 26, 534, true);
+        Plant("锦汇漪垂柳", 133, 203);
+        Plant("锦汇漪垂柳", 304, 441, true);
+        Plant("杜鹃花丛", 426, 385);
+        Plant("杜鹃花丛", 428, 196, true);
+        Plant("杜鹃花丛", 102, 554);
+        Plant("杜鹃花丛", 338, 99, true);
+
+        // 分别沿桥北、桥南的水面巡游，预留岸石、荷叶和石桥的空间。
+        void AddFish(int x, int y, float phase)
+        {
+            var fish = Decoration(garden.transform, "街景/锦鲤", Pixel(x, y), ppu, garden.sortingOrder + 1);
+            fish.name = "锦汇漪游鱼";
+            fish.sharedMaterial = garden.sharedMaterial;
+            fish.sortingLayerID = garden.sortingLayerID;
+            pondFish.Add((fish, fish.transform.localPosition, phase));
+        }
+        AddFish(210, 217, 0f);
+        AddFish(195, 263, 2.4f);
+        AddFish(220, 399, 1.7f);
+        AddFish(211, 428, 4.1f);
+
+        // 让点光源落在园门、厅堂、亭台和石灯上。灯芯和水中倒影由同尺寸夜景图负责。
+        foreach (var point in new[] { Pixel(422,250), Pixel(217,69), Pixel(224,620), Pixel(286,247),
+                     Pixel(114,286), Pixel(115,343), Pixel(249,354), Pixel(324,354),
+                     Pixel(101,150), Pixel(350,150), Pixel(101,484), Pixel(350,484) })
+            Lamp(garden, garden.transform.TransformPoint(point), 2.35f);
     }
 
     private void Attach(Scene scene)
@@ -170,20 +273,12 @@ public sealed class HuishanSummerView : MonoBehaviour
             var plan = streets?.Find(key);
             if (plan != null) DressRoad(sprite, plan);
             if (key is "东岸滨河步道" or "西岸滨河步道") continue;
-            // 以小片碎波表现闪动的水面，保留桥面、桥栏和游船各自的层级。
             if (key is "惠山浜" or "拱桥下的惠山浜" or "西岸河浜" or "园外河浜")
             {
-                for (int i = 0; i < b.size.x / 3; i++)
-                {
-                    float x = b.min.x + 1.4f + i * 3f;
-                    if (x > b.max.x - 1f) break;
-                    float y = b.center.y + ((i * 5) % 9 - 4) * .95f;
-                    var patch = Decoration(sprite.transform, "碎波", Vector3.zero, 24, -10);
-                    patch.transform.localScale = new Vector3(1 / sprite.transform.lossyScale.x,
-                        1 / sprite.transform.lossyScale.y, 1);
-                    ripples.Add((patch, new Vector3(x, y, 0), i * 2.38f));
-                }
+                canals.Add(sprite);
+                water.AddCanal(sprite, unlit);
             }
+            if (key == "阿炳雕塑") water.AddFountain(sprite, unlit);
             if(key is "惠山浜" or "拱桥下的惠山浜" or "西岸河浜")
             {
                 // 画舫在桥下经过。船、尾波、倒影都排在石桥下方，避免挡住桥上的角色。
@@ -204,11 +299,22 @@ public sealed class HuishanSummerView : MonoBehaviour
             }
             if(key is "收银台" or "彩绘台" or "制作台" or "电脑" or "床" or "陈列桌" or "书桌")
                 Lamp(sprite,b.center,3.8f);
+            if (key == "寄畅园") DressGarden(sprite);
+            if (key == "园外河浜") DressGardenBank(sprite);
             if(key is "东岸老字号" or "惠山泥人铺" or "惠山手作街" or "沿河茶肆" or "水巷小吃" or "西岸连排店" or "范文正公祠"
               or "北段茶楼" or "南段铺面" or "小花铺" or "转角铺面" or "上河塘书肆" or "下河塘茶铺" or "惠山小馆" or "古镇书坊"
-              or "映月里商厦" or "甜品店" or "咖啡馆" or "文创商店" or "联街北拱廊" or "联街南铺面" or "阿炳雕塑" or "寄畅园")
+              or "映月里商厦" or "甜品店" or "咖啡馆" or "文创商店" or "联街北拱廊" or "联街南铺面" or "阿炳雕塑")
             {
                 HuishanNeighbor.AtDoors(sprite);
+                // 店招图层和原图使用同一画布及像素密度，不影响门口交谈点和主体碰撞。
+                string signPath = "店招/" + key;
+                if (Resources.Load<Texture2D>("夏日/" + signPath))
+                {
+                    var sign = Decoration(sprite.transform, signPath, Vector3.zero, sprite.sprite.pixelsPerUnit, sprite.sortingOrder + 2);
+                    sign.sortingLayerID = sprite.sortingLayerID;
+                    sign.name = key + " · 店招";
+                    shopSigns.Add((sprite, sign));
+                }
                 int count=Mathf.Max(1,Mathf.RoundToInt(b.size.x/4.2f));
                 for(int i=0;i<count;i++)
                     Lamp(sprite,new Vector3(b.min.x+b.size.x*(i+.5f)/count,b.min.y+.5f,0),3.35f);
@@ -236,7 +342,17 @@ public sealed class HuishanSummerView : MonoBehaviour
         glow.sortingLayerID=source.sortingLayerID;
         glow.sortingOrder=source.sortingOrder+1;
         glow.forceRenderingOff=source.forceRenderingOff;
-        lights.Add((source,glow,window));
+        lights.Add((source, glow, window, LampPhase(source.bounds.center)));
+    }
+
+    // 由位置固定每盏灯的相位。两种低频明暗叠加，灯芯和照地的暖光都不突然熄灭。
+    private static float LampPhase(Vector3 point) => point.x * 2.31f + point.y * 1.73f;
+
+    private static float Shimmer(float phase)
+    {
+        float t = Time.time;
+        return .89f + .074f * Mathf.Sin(t * 2.7f + phase)
+            + .035f * Mathf.Sin(t * 5.3f + phase * 2.4f);
     }
 
     private void LateUpdate()
@@ -250,13 +366,21 @@ public sealed class HuishanSummerView : MonoBehaviour
             landscape.localScale=new Vector3(factor,factor,1);
             daylightBackdrop.color=new Color(1,1,1,1-night);
         }
-        foreach (var r in ripples)
+        foreach (var item in shopSigns)
         {
-            if (!r.patch) continue;
-            float wave = Time.time * .8f + r.phase;
-            float offset = Mathf.Round(Mathf.Sin(wave) * 7f) / 24f;
-            r.patch.transform.position = r.anchor + Vector3.right * offset;
-            r.patch.color = new Color(1, 1, 1, (.26f + .22f * Mathf.Cos(wave * 2)) * (1 - night * .62f));
+            if (!item.wall || !item.sign) continue;
+            item.sign.forceRenderingOff = item.wall.forceRenderingOff;
+            item.sign.color = new Color(1f, 1f - .09f * night, 1f - .19f * night, item.wall.color.a);
+        }
+        water.Tick(Time.time, night);
+        foreach (var item in pondFish)
+        {
+            if (!item.fish) continue;
+            // 按整像素移动，转弯时只翻转朝向，避免小贴图旋转产生闪烁。
+            float angle = Time.time * .56f + item.phase;
+            var offset = new Vector3(Mathf.Round(26f * Mathf.Sin(angle)), Mathf.Round(8f * Mathf.Cos(angle)), 0f);
+            item.fish.transform.localPosition = item.center + offset / item.fish.sprite.pixelsPerUnit;
+            item.fish.flipX = Mathf.Cos(angle) < 0f;
         }
         foreach(var boat in boats)
         {
@@ -271,14 +395,14 @@ public sealed class HuishanSummerView : MonoBehaviour
         {
             if(!item.lamp || !item.surface) continue;
             item.lamp.enabled=night>.01f && !item.surface.forceRenderingOff;
-            if(item.lamp.enabled) item.lamp.intensity=night*1.12f;
+            if(item.lamp.enabled) item.lamp.intensity = night * 1.25f * Shimmer(item.phase);
         }
         sun=Mathf.InverseLerp(480,1080,Minute);
         foreach(var item in lights)
         {
             if(!item.surface || !item.glow) continue;
             item.glow.forceRenderingOff=item.surface.forceRenderingOff;
-            float strength=item.window? (1-night)*.92f : night*(.94f+.05f*Mathf.Sin(Time.time*1.65f));
+            float strength=item.window? (1-night)*.92f : night * Shimmer(item.phase);
             item.glow.color=new Color(1,1,1,strength * item.surface.color.a);
             if(item.window) item.glow.transform.localPosition=Vector3.left*(sun*2.4f);
         }
@@ -288,6 +412,7 @@ public sealed class HuishanSummerView : MonoBehaviour
     {
         SceneManager.sceneLoaded-=Loaded;
         SceneManager.sceneUnloaded-=Unloaded;
+        water.Dispose();
         foreach(var sprite in cache.Values) if(sprite) Destroy(sprite);
         if(landscape) Destroy(landscape.gameObject);
         if(unlit) Destroy(unlit);

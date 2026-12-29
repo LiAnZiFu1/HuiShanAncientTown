@@ -15,6 +15,7 @@ public sealed class HuishanInteractionHints : MonoBehaviour
         internal Transform target;
         internal SpriteRenderer[] renderers;
         internal Rect badgeRect;
+        internal bool fixedReading;
     }
 
     [SerializeField] private Camera worldCamera;
@@ -35,6 +36,9 @@ public sealed class HuishanInteractionHints : MonoBehaviour
 
     internal void ShowWork(Transform target, string key, string action) => Set(work, target, key, action);
 
+    // 地标可能横跨数个画面。阅读提示只占用底栏上方的固定位置，不投影建筑边缘。
+    internal void ShowReading(string title) => Set(work, null, "F", "读一读 · " + title, true);
+
     internal void ShowTalk(Transform target, string key, string speaker) =>
         Set(talk, target, key, target == null ? null : $"与{speaker}交谈");
 
@@ -47,8 +51,14 @@ public sealed class HuishanInteractionHints : MonoBehaviour
         ShowTalk(null, null, null);
     }
 
-    private static void Set(Prompt prompt, Transform target, string key, string action)
+    private static void Set(Prompt prompt, Transform target, string key, string action, bool reading = false)
     {
+        if (prompt.fixedReading != reading)
+        {
+            prompt.fixedReading = reading;
+            prompt.frame.gameObject.SetActive(!reading);
+        }
+
         if (prompt.target != target || (target == null && prompt.renderers != null))
         {
             prompt.target = target;
@@ -56,8 +66,8 @@ public sealed class HuishanInteractionHints : MonoBehaviour
             prompt.renderers = target == null ? null : target.GetComponentsInChildren<SpriteRenderer>(true);
         }
 
-        prompt.root.gameObject.SetActive(target != null);
-        if (target == null)
+        prompt.root.gameObject.SetActive(reading || target != null);
+        if (!reading && target == null)
             return;
 
         string caption = string.IsNullOrEmpty(key) ? action : $"<b>{key}</b>   {action}";
@@ -83,6 +93,13 @@ public sealed class HuishanInteractionHints : MonoBehaviour
 
     private bool Place(Prompt prompt)
     {
+        if (prompt.fixedReading)
+        {
+            // 固定宽度，切换相邻地标时两侧边缘也不会跳动。
+            PlaceBadge(prompt, 0f, canvasSpace.rect.yMin + 117f, 236f, 32f);
+            prompt.group.alpha = 1f;
+            return true;
+        }
         if (prompt.target == null || !prompt.target.gameObject.activeInHierarchy)
         {
             prompt.root.gameObject.SetActive(false);
@@ -105,15 +122,20 @@ public sealed class HuishanInteractionHints : MonoBehaviour
         float y = Mathf.Clamp(prompt.frame.anchoredPosition.y + frameSize.y * .5f + 25f,
             viewport.yMin + height * .5f + 8f, viewport.yMax - height * .5f - 8f);
 
-        prompt.badge.anchoredPosition = new Vector2(x, y);
-        prompt.badge.sizeDelta = new Vector2(width, height);
-        prompt.badgeRect = new Rect(x - width * .5f, y - height * .5f, width, height);
+        PlaceBadge(prompt, x, y, width, height);
         prompt.group.alpha = inView ? 1f : 0f;
         float glow = .82f + .18f * Mathf.Sin(Time.unscaledTime * 5f);
         foreach (Image corner in prompt.corners)
             corner.canvasRenderer.SetAlpha(glow);
 
         return inView;
+    }
+
+    private static void PlaceBadge(Prompt prompt, float x, float y, float width, float height)
+    {
+        prompt.badge.anchoredPosition = new Vector2(x, y);
+        prompt.badge.sizeDelta = new Vector2(width, height);
+        prompt.badgeRect = new Rect(x - width * .5f, y - height * .5f, width, height);
     }
 
     private static Bounds TargetBounds(Prompt prompt)
