@@ -1,0 +1,7 @@
+# GitHub Pages 直接提供静态文件。图片及游戏包必须是文件本体。
+*.png -filter -text -diff -merge
+*.gif -filter -text -diff -merge
+*.ico -filter -text -diff -merge
+*.data -filter -text -diff -merge
+*.wasm -filter -text -diff -merge
+*.js -filter -text
